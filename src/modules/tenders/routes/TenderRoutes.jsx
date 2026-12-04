@@ -8,6 +8,7 @@ export default function TenderRoutes() {
     <Routes>
       <Route path="/" element={<TenderDashboard />} />
       <Route path="/new" element={<CreateTender />} />
+      <Route path="/edit/:id" element={<CreateTender />} /> {/* ✅ NEW EDIT ROUTE */}
       <Route path="/:id" element={<TenderDetails />} />
     </Routes>
   )
