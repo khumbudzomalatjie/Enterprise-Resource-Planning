@@ -15,11 +15,13 @@ const useTenderStore = create((set, get) => ({
     set({ tenders: data || [], loading: false })
   },
 
+  // ✅ FIXED: Returns data so we don't get stale state in the form
   fetchTender: async (id) => {
     set({ loading: true })
     const { data, error } = await tenderApi.getTender(id)
     if (error) toast.error('Failed to load tender')
     set({ selectedTender: data, loading: false })
+    return data // <--- Return the data!
   },
 
   fetchStats: async () => {
@@ -57,11 +59,10 @@ const useTenderStore = create((set, get) => ({
 
   savePricing: async (id, items) => {
     const { success, error } = await tenderApi.savePricingItems(id, items)
-    if (!success) toast.error('Failed to save pricing')
+    if (!success) toast.error('Failed to save pricing: ' + error?.message)
     return { success }
   },
 
-  // ✅ ADDED: Missing compliance save function
   saveCompliance: async (id, items) => {
     const { success, error } = await tenderApi.saveComplianceItems(id, items)
     if (!success) toast.error('Failed to save compliance')
