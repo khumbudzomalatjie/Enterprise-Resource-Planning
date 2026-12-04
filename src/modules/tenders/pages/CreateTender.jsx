@@ -44,11 +44,13 @@ export default function CreateTender() {
     { requirement_name: 'B-BBEE Affidavit/Certificate', is_mandatory: true, status: 'pending' },
   ])
 
-  // ✅ FIXED: Uses the returned data directly instead of the stale state variable
+  // ✅ FIXED: Loads data properly without infinite re-render loops
   useEffect(() => {
+    let isMounted = true
     if (isEditMode) {
       setLoading(true)
       fetchTender(id).then((data) => {
+        if (!isMounted) return
         if (data) {
           setForm({
             title: data.title || '',
@@ -74,7 +76,6 @@ export default function CreateTender() {
             status: data.status || 'draft'
           })
           
-          // ✅ FIXED: Wait for the data to actually be here before setting pricing
           if (data.pricing_items && data.pricing_items.length > 0) {
             setPricing(data.pricing_items)
           } else {
@@ -85,9 +86,12 @@ export default function CreateTender() {
             setCompliance(data.compliance_items)
           }
         }
-      }).finally(() => setLoading(false))
+      }).finally(() => {
+        if (isMounted) setLoading(false)
+      })
     }
-  }, [id, isEditMode, fetchTender])
+    return () => { isMounted = false }
+  }, [id, isEditMode]) // Removed fetchTender to prevent re-render loops
 
   const handleChange = (e) => {
     const { name, value, type, checked } = e.target
@@ -120,7 +124,7 @@ export default function CreateTender() {
   const addPricingRow = () => setPricing([...pricing, { description: '', quantity: 1, unit_of_measure: 'Month', labour_cost: 0, material_cost: 0, equipment_cost: 0, transport_cost: 0, overhead_cost: 0, profit_margin_percent: 20, vat_percent: 15 }])
   const removePricingRow = (index) => { if (pricing.length > 1) setPricing(pricing.filter((_, i) => i !== index)) }
 
-  // ✅ FIXED: Will NOT navigate away if pricing fails to save to DB
+  // ✅ FIXED: Saves all rows even if description is empty
   const handleSave = async () => {
     if (!form.title) { toast.error('Tender Title is required'); return }
     
@@ -138,23 +142,25 @@ export default function CreateTender() {
     if (result.success) {
       const tenderId = isEditMode ? id : result.data.id;
       
-      const cleanPricing = pricing.filter(p => p.description).map(p => ({
+      // ✅ Do NOT filter out empty descriptions anymore!
+      const cleanPricing = pricing.map((p, index) => ({
         ...p,
+        description: p.description && p.description.trim() !== '' ? p.description : `Pricing Item ${index + 1}`, // Default name
         unit_price: calcUnitPrice(p),
         total_amount: calcTotal(p)
       }));
 
-      // Save pricing and check if it actually succeeded
       const pricingResult = await savePricing(tenderId, cleanPricing);
+      
       if (!pricingResult.success) {
-        toast.error('Costing failed to save. Please check the console.');
+        alert('Database Error: ' + (pricingResult.error?.message || 'Unknown error saving pricing.'));
         setSaving(false);
-        return; // Stop navigation!
+        return; 
       }
 
       await saveCompliance(tenderId, compliance);
 
-      toast.success('Tender saved successfully!')
+      toast.success('Tender and Costing saved successfully!')
       navigate(`/tenders/${tenderId}`)
     } else {
       setSaving(false)
