@@ -78,7 +78,7 @@ export default function QuotationPDF({ quotation, items, sites, id }) {
         </div>
       </div>
 
-      {/* SITE INFO (Only shows if sites exist) */}
+      {/* SITE INFO */}
       {sites && sites.length > 0 && (
         <div style={{ border: `1px solid ${silver}`, borderRadius: '4px', padding: '10px', marginBottom: '15px' }}>
           <h3 style={{ fontSize: '10px', fontWeight: 'bold', color: navy, borderBottom: `1px solid ${silver}`, paddingBottom: '3px', marginBottom: '5px', textTransform: 'uppercase' }}>Site(s) / Scope of Work</h3>
