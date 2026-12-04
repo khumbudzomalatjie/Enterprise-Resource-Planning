@@ -33,18 +33,15 @@ const useTenderStore = create((set, get) => ({
       toast.error('Failed to create tender: ' + error.message)
       return { success: false }
     }
-    toast.success('Tender created successfully')
     return { success: true, data: newTender }
   },
 
-  // ✅ NEW: Update tender
   updateTender: async (id, data) => {
     const { data: updated, error } = await tenderApi.updateTender(id, data)
     if (error) {
       toast.error('Failed to update tender: ' + error.message)
       return { success: false }
     }
-    toast.success('Tender updated successfully')
     set({ selectedTender: updated })
     return { success: true, data: updated }
   },
@@ -60,8 +57,15 @@ const useTenderStore = create((set, get) => ({
 
   savePricing: async (id, items) => {
     const { success, error } = await tenderApi.savePricingItems(id, items)
-    if (success) toast.success('Pricing saved')
-    else toast.error('Failed to save pricing')
+    if (!success) toast.error('Failed to save pricing')
+    return { success }
+  },
+
+  // ✅ ADDED: Missing compliance save function
+  saveCompliance: async (id, items) => {
+    const { success, error } = await tenderApi.saveComplianceItems(id, items)
+    if (!success) toast.error('Failed to save compliance')
+    return { success }
   }
 }))
 
