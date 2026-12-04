@@ -9,7 +9,7 @@ import { supabase } from '../../../lib/supabaseClient'
 import toast from 'react-hot-toast'
 import {
   FileText, Plus, Trash2, ChevronRight, ChevronLeft,
-  Save, Building2, MapPin, List, DollarSign, FileCheck, CheckCircle2
+  Save, Building2, MapPin, List, DollarSign, FileCheck, CheckCircle2, Calculator
 } from 'lucide-react'
 
 const STEPS = [
@@ -22,6 +22,8 @@ const STEPS = [
   { id: 7, name: 'Compliance' },
   { id: 8, name: 'Preview' }
 ]
+
+const COST_CATEGORIES = ['Labour', 'Materials', 'Equipment', 'Transport', 'PPE', 'Insurance', 'Supervision', 'Overheads']
 
 export default function CreateQuotation() {
   const { id } = useParams()
@@ -56,6 +58,13 @@ export default function CreateQuotation() {
     { description: '', quantity: 1, unit: 'Month', frequency: 'Monthly', duration: '', unit_price: 0, discount_percent: 0, tax_percent: 15 }
   ])
 
+  // ✅ NEW: COSTING STATE
+  const [costings, setCostings] = useState([
+    { category: 'Labour', description: '', quantity: 1, unit: 'Month', unit_cost: 0 }
+  ])
+  const [profitType, setProfitType] = useState('Markup') // Markup or Margin
+  const [profitPercent, setProfitPercent] = useState(20)
+
   useEffect(() => {
     fetchClients({ status: 'active' })
     setPreparedBy()
@@ -87,6 +96,7 @@ export default function CreateQuotation() {
       })
       if (q.quotation_sites?.length > 0) setSites(q.quotation_sites)
       if (q.quotation_items?.length > 0) setItems(q.quotation_items)
+      if (q.quotation_costings?.length > 0) setCostings(q.quotation_costings)
     }
     setLoading(false)
   }
@@ -123,7 +133,16 @@ export default function CreateQuotation() {
   const addItem = () => setItems([...items, { description: '', quantity: 1, unit: 'Month', frequency: 'Monthly', duration: '', unit_price: 0, discount_percent: 0, tax_percent: 15 }])
   const removeItem = (index) => { if (items.length > 1) setItems(items.filter((_, i) => i !== index)) }
 
-  // Calculate Totals
+  // Costings
+  const handleCostingChange = (index, field, value) => {
+    const newCostings = [...costings]
+    newCostings[index][field] = value
+    setCostings(newCostings)
+  }
+  const addCosting = () => setCostings([...costings, { category: 'Labour', description: '', quantity: 1, unit: 'Month', unit_cost: 0 }])
+  const removeCosting = (index) => { if (costings.length > 1) setCostings(costings.filter((_, i) => i !== index)) }
+
+  // ── CALCULATIONS ──
   const calcItemTotal = (item) => {
     const base = (Number(item.quantity) || 0) * (Number(item.unit_price) || 0)
     const discount = base * ((Number(item.discount_percent) || 0) / 100)
@@ -141,6 +160,46 @@ export default function CreateQuotation() {
   }, 0)
   const grandTotal = (subTotal - totalDiscount) + totalVat
 
+  // Costing Calculations
+  const totalDirectCost = costings.reduce((sum, c) => sum + ((Number(c.quantity) || 0) * (Number(c.unit_cost) || 0)), 0)
+  
+  const calculateSellingPrice = () => {
+    if (profitType === 'Markup') {
+      return totalDirectCost * (1 + (profitPercent / 100))
+    } else {
+      // Gross Margin
+      if (profitPercent >= 100) return totalDirectCost // Prevent divide by zero or negative
+      return totalDirectCost / (1 - (profitPercent / 100))
+    }
+  }
+  const calculatedSellingPrice = calculateSellingPrice()
+
+  // ✅ APPLY COSTING TO ITEMS
+  const applyCostingToItems = () => {
+    if (costings.length === 0 || totalDirectCost === 0) { toast.error('Please add costings first.'); return }
+    
+    // Group costings by category to create summary service items
+    const categories = [...new Set(costings.map(c => c.category))]
+    const newItems = categories.map(cat => {
+      const catTotal = costings.filter(c => c.category === cat).reduce((sum, c) => sum + ((Number(c.quantity) || 0) * (Number(c.unit_cost) || 0)), 0)
+      const catSelling = profitType === 'Markup' ? catTotal * (1 + (profitPercent / 100)) : catTotal / (1 - (profitPercent / 100))
+      
+      return {
+        description: `${cat} Component`,
+        quantity: 1,
+        unit: 'Contract',
+        frequency: 'Once-off',
+        unit_price: Math.round(catSelling * 100) / 100,
+        discount_percent: 0,
+        tax_percent: 15
+      }
+    })
+
+    setItems(newItems)
+    toast.success('Costing applied to Service Items!')
+    setCurrentStep(4) // Jump to Step 4 to view
+  }
+
   // ── SAVE DRAFT ──
   const handleSaveDraft = async () => {
     if (!formData.client_name) { toast.error('Client Name is required to save a draft.'); return }
@@ -153,14 +212,23 @@ export default function CreateQuotation() {
       status: 'draft'
     }
 
-    // Clean empty strings for Postgres
     Object.keys(payload).forEach(k => { if (payload[k] === '') payload[k] = null })
+
+    const cleanCostings = costings.map(c => ({
+      ...c,
+      total_cost: (Number(c.quantity) || 0) * (Number(c.unit_cost) || 0),
+      profit_margin_percent: profitPercent,
+      cost_type: profitType,
+      selling_price: profitType === 'Markup' 
+        ? (Number(c.quantity) || 0) * (Number(c.unit_cost) || 0) * (1 + (profitPercent / 100))
+        : (Number(c.quantity) || 0) * (Number(c.unit_cost) || 0) / (1 - (profitPercent / 100))
+    }))
 
     let result
     if (isEditMode) {
-      result = await updateQuotation(id, payload, items, [], sites, [])
+      result = await updateQuotation(id, payload, items, cleanCostings, sites, [])
     } else {
-      result = await createQuotation(payload, items, [], sites, [])
+      result = await createQuotation(payload, items, cleanCostings, sites, [])
     }
     
     setSaving(false)
@@ -360,7 +428,10 @@ export default function CreateQuotation() {
             {currentStep === 4 && (
               <motion.div key="step4" initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }} className="space-y-6">
                 <div className="flex justify-between items-center border-b pb-2">
-                  <h2 className="text-xl font-bold text-slate-800 dark:text-white">Service Items</h2>
+                  <div>
+                    <h2 className="text-xl font-bold text-slate-800 dark:text-white">Service Items</h2>
+                    <p className="text-xs text-slate-500">These items will appear on the final PDF.</p>
+                  </div>
                   <button onClick={addItem} className="text-sm font-semibold text-emerald-600 flex items-center gap-1 hover:text-emerald-700"><Plus className="w-4 h-4" /> Add Item</button>
                 </div>
 
@@ -406,12 +477,90 @@ export default function CreateQuotation() {
               </motion.div>
             )}
 
-            {/* PLACEHOLDERS FOR PHASES 3, 4, 5 */}
-            {currentStep >= 5 && (
+            {/* STEP 5: DETAILED COST CALCULATOR */}
+            {currentStep === 5 && (
+              <motion.div key="step5" initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }} className="space-y-6">
+                <div className="flex justify-between items-center border-b pb-2">
+                  <div>
+                    <h2 className="text-xl font-bold text-slate-800 dark:text-white flex items-center gap-2"><Calculator className="w-5 h-5 text-emerald-600" /> Internal Cost Calculator</h2>
+                    <p className="text-xs text-slate-500">Build the cost from the bottom up. This is NOT shown to the client.</p>
+                  </div>
+                  <button onClick={addCosting} className="text-sm font-semibold text-emerald-600 flex items-center gap-1 hover:text-emerald-700"><Plus className="w-4 h-4" /> Add Cost Item</button>
+                </div>
+
+                <div className="overflow-x-auto">
+                  <table className="w-full text-sm min-w-[800px]">
+                    <thead>
+                      <tr className="bg-slate-50 dark:bg-slate-700/50 text-left">
+                        <th className="p-2 w-32">Category</th>
+                        <th className="p-2 w-1/3">Description</th>
+                        <th className="p-2 w-16">Qty</th>
+                        <th className="p-2 w-20">Unit</th>
+                        <th className="p-2 w-28">Unit Cost (R)</th>
+                        <th className="p-2 w-32 text-right">Total Cost</th>
+                        <th className="p-2 w-10"></th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {costings.map((cost, index) => {
+                        const rowTotal = (Number(cost.quantity) || 0) * (Number(cost.unit_cost) || 0)
+                        return (
+                          <tr key={index} className="border-b dark:border-slate-700">
+                            <td className="p-2">
+                              <select value={cost.category} onChange={e => handleCostingChange(index, 'category', e.target.value)} className="w-full p-2 border rounded font-medium">
+                                {COST_CATEGORIES.map(c => <option key={c} value={c}>{c}</option>)}
+                              </select>
+                            </td>
+                            <td className="p-2"><input value={cost.description} onChange={e => handleCostingChange(index, 'description', e.target.value)} placeholder="e.g. 2 Cleaners Salary" className="w-full p-2 border rounded" /></td>
+                            <td className="p-2"><input type="number" value={cost.quantity} onChange={e => handleCostingChange(index, 'quantity', e.target.value)} className="w-full p-2 border rounded" /></td>
+                            <td className="p-2"><input value={cost.unit} onChange={e => handleCostingChange(index, 'unit', e.target.value)} className="w-full p-2 border rounded" /></td>
+                            <td className="p-2"><input type="number" value={cost.unit_cost} onChange={e => handleCostingChange(index, 'unit_cost', e.target.value)} className="w-full p-2 border rounded" /></td>
+                            <td className="p-2 text-right font-bold text-red-600">R {rowTotal.toFixed(2)}</td>
+                            <td className="p-2 text-center"><button onClick={() => removeCosting(index)} className="text-red-500 hover:text-red-700"><Trash2 className="w-4 h-4" /></button></td>
+                          </tr>
+                        )
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+
+                <div className="flex flex-col md:flex-row justify-between items-start md:items-end mt-8 gap-6 bg-slate-50 dark:bg-slate-700/30 p-6 rounded-2xl border border-slate-200 dark:border-slate-700">
+                  <div className="space-y-4 w-full md:w-auto">
+                    <h3 className="font-bold text-lg text-slate-800 dark:text-white">Profit Calculation</h3>
+                    <div className="flex gap-4">
+                      <div>
+                        <label className="text-xs text-slate-500 mb-1 block">Method</label>
+                        <select value={profitType} onChange={e => setProfitType(e.target.value)} className="p-2 border rounded-lg font-medium">
+                          <option value="Markup">Markup (Cost + %)</option>
+                          <option value="Margin">Gross Margin (Selling - %)</option>
+                        </select>
+                      </div>
+                      <div>
+                        <label className="text-xs text-slate-500 mb-1 block">Percentage %</label>
+                        <input type="number" value={profitPercent} onChange={e => setProfitPercent(Number(e.target.value))} className="w-24 p-2 border rounded-lg font-medium" />
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="bg-white dark:bg-slate-800 p-4 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 w-full md:w-80">
+                    <div className="flex justify-between text-sm mb-2"><span className="text-slate-500">Total Direct Cost:</span><span className="font-bold text-red-600">R {totalDirectCost.toFixed(2)}</span></div>
+                    <div className="flex justify-between text-sm mb-2"><span className="text-slate-500">Profit ({profitPercent}% {profitType}):</span><span className="font-bold text-blue-600">R {(calculatedSellingPrice - totalDirectCost).toFixed(2)}</span></div>
+                    <div className="flex justify-between text-lg font-bold pt-2 border-t dark:border-slate-600"><span>Selling Price:</span><span className="text-emerald-600">R {calculatedSellingPrice.toFixed(2)}</span></div>
+                    
+                    <button onClick={applyCostingToItems} className="w-full mt-4 py-2 bg-blue-600 text-white rounded-lg font-bold hover:bg-blue-700 transition-colors">
+                      Apply to Service Items
+                    </button>
+                  </div>
+                </div>
+              </motion.div>
+            )}
+
+            {/* PLACEHOLDERS FOR PHASES 4 & 5 */}
+            {currentStep >= 6 && (
               <motion.div key="placeholder" initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="flex flex-col items-center justify-center py-20 text-center">
-                <DollarSign className="w-16 h-16 text-slate-300 mb-4" />
-                <h2 className="text-2xl font-bold text-slate-700 dark:text-slate-300 mb-2">Coming in Phase 3 & 4</h2>
-                <p className="text-slate-500 max-w-md">The Cost Calculator, Terms, Compliance, and PDF Preview will be built here.</p>
+                <FileCheck className="w-16 h-16 text-slate-300 mb-4" />
+                <h2 className="text-2xl font-bold text-slate-700 dark:text-slate-300 mb-2">Coming in Phase 4</h2>
+                <p className="text-slate-500 max-w-md">Terms & Conditions, Compliance Document Attachments, and the Final PDF Preview will be built here.</p>
               </motion.div>
             )}
 
