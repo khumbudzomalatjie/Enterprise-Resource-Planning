@@ -11,7 +11,7 @@ import {
   ShoppingCart, Landmark, Database, Smartphone,
   FileText, Calendar, FolderOpen, Truck, Clock,
   DollarSign, BarChart3, CheckCircle2, Sparkles,
-  Sun, Moon, Shield, Workflow, Activity
+  Sun, Moon, Shield, Workflow, Activity, MapPin // ✅ Added MapPin
 } from 'lucide-react'
 
 // ✅ Tiles to hide from the dashboard GLOBALLY (applies to every user).
@@ -63,6 +63,14 @@ export default function Dashboard() {
       description: 'Job management, scheduling',
       path: '/operations',
       roles: [USER_ROLES.SUPER_ADMIN, USER_ROLES.OPERATIONS_MANAGER, USER_ROLES.SUPERVISOR]
+    },
+    // ✅ NEW: SITE MANAGEMENT MODULE
+    {
+      icon: MapPin,
+      label: 'Site Management',
+      description: 'Client locations, GPS, site operations',
+      path: '/sites',
+      roles: [USER_ROLES.SUPER_ADMIN, USER_ROLES.OPERATIONS_MANAGER, USER_ROLES.SUPERVISOR, USER_ROLES.SALES_AGENT]
     },
     {
       icon: Package,
@@ -170,6 +178,7 @@ export default function Dashboard() {
   const isModuleBuilt = (module) => {
     const builtModules = [
       '/hr', '/payroll', '/crm', '/sales', '/operations',
+      '/sites', // ✅ Added Sites
       '/inventory', '/procurement', '/audit', '/finance', '/fleet',
       '/reports', '/workflow', '/documents', '/assets',
       '/tracker', '/fieldops', '/mobile'
@@ -180,6 +189,7 @@ export default function Dashboard() {
   const handleModuleClick = (module) => {
     const availableModules = [
       '/hr', '/payroll', '/crm', '/sales', '/operations',
+      '/sites', // ✅ Added Sites
       '/inventory', '/procurement', '/audit', '/finance', '/fleet',
       '/reports', '/workflow', '/documents', '/assets',
       '/tracker', '/fieldops', '/mobile', '/dashboard', '/users'
