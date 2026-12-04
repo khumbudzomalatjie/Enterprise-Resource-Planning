@@ -32,6 +32,9 @@ import FieldOpsRoutes from '../modules/fieldops/routes/FieldOpsRoutes'
 // ✅ NEW: Tender Routes
 import TenderRoutes from '../modules/tenders/routes/TenderRoutes'
 
+// ✅ NEW: Site Management Routes
+import SiteRoutes from '../modules/sites/routes/SiteRoutes'
+
 import { USER_ROLES } from '../types/authTypes'
 
 export default function AppRoutes() {
@@ -132,7 +135,7 @@ export default function AppRoutes() {
       />
 
       {/* ============================================ */}
-      {/* ✅ NEW: TENDER & RFQ MANAGEMENT              */}
+      {/* ✅ TENDER & RFQ MANAGEMENT                   */}
       {/* ============================================ */}
       <Route 
         path="/tenders/*" 
@@ -163,6 +166,25 @@ export default function AppRoutes() {
               USER_ROLES.SUPERVISOR
             ]}>
               <OperationsRoutes />
+            </RoleBasedRoute>
+          </ProtectedRoute>
+        } 
+      />
+
+      {/* ============================================ */}
+      {/* ✅ NEW: SITE MANAGEMENT                      */}
+      {/* ============================================ */}
+      <Route 
+        path="/sites/*" 
+        element={
+          <ProtectedRoute>
+            <RoleBasedRoute requiredRoles={[
+              USER_ROLES.SUPER_ADMIN, 
+              USER_ROLES.OPERATIONS_MANAGER, 
+              USER_ROLES.SUPERVISOR,
+              USER_ROLES.SALES_AGENT
+            ]}>
+              <SiteRoutes />
             </RoleBasedRoute>
           </ProtectedRoute>
         } 
