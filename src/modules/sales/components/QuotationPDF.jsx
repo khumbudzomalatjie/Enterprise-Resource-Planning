@@ -1,305 +1,186 @@
-import { forwardRef } from 'react'
+import React from 'react'
 
-const QuotationPDF = forwardRef(({ quotation, items, companyInfo }, ref) => {
-  const formatCurrency = (amount) => {
-    return new Intl.NumberFormat('en-ZA', {
-      style: 'currency',
-      currency: 'ZAR',
-      minimumFractionDigits: 2,
-      maximumFractionDigits: 2,
-    }).format(amount || 0)
-  }
+const COMPANY = {
+  name: 'NDANDULENI GROUP',
+  slogan: 'INNOVATION WITHOUT END',
+  address: '2220 Manthata Street, Midrand, 1685',
+  phone: '070 419 9457',
+  email: 'account@ndandulenigroup.co.za',
+  website: 'www.ndandulenigroup.co.za',
+  reg: '2025/842857/07',
+  tax: '9983138190'
+}
 
-  const formatDate = (date) => {
-    if (!date) return 'N/A'
-    return new Date(date).toLocaleDateString('en-ZA', {
-      year: 'numeric',
-      month: 'long',
-      day: 'numeric'
-    })
-  }
+export default function QuotationPDF({ quotation, items, sites, id }) {
+  if (!quotation) return null
 
-  const displayItems = (items || []).slice(0, 6)
+  const isGov = quotation.template_type === 'Government'
+  
+  const fmt = (amount) => new Intl.NumberFormat('en-ZA', { style: 'currency', currency: 'ZAR', minimumFractionDigits: 2 }).format(amount || 0)
+  const fmtDate = (date) => date ? new Date(date).toLocaleDateString('en-ZA', { day: 'numeric', month: 'long', year: 'numeric' }) : ''
+
+  // Math
+  const subTotal = items.reduce((sum, item) => sum + ((Number(item.quantity) || 0) * (Number(item.unit_price) || 0)), 0)
+  const totalDiscount = items.reduce((sum, item) => sum + (((Number(item.quantity) || 0) * (Number(item.unit_price) || 0)) * ((Number(item.discount_percent) || 0) / 100)), 0)
+  const totalVat = items.reduce((sum, item) => {
+    const base = (Number(item.quantity) || 0) * (Number(item.unit_price) || 0)
+    const afterDisc = base - (base * ((Number(item.discount_percent) || 0) / 100))
+    return sum + (afterDisc * ((Number(item.tax_percent) || 0) / 100))
+  }, 0)
+  const grandTotal = (subTotal - totalDiscount) + totalVat
+
+  // Styling Constants
+  const navy = '#0D2D4A'
+  const silver = '#8B9DAF'
+  const lightGrey = '#F3F4F6'
+  const white = '#FFFFFF'
 
   return (
-    <div 
-      ref={ref}
-      style={{
-        width: '210mm',
-        height: '297mm',
-        padding: '10mm 12mm 12mm 12mm',
-        background: '#ffffff',
-        fontFamily: 'Inter, Arial, sans-serif',
-        color: '#1e293b',
-        position: 'relative',
-        boxSizing: 'border-box',
-        overflow: 'hidden'
-      }}
-    >
-      {/* Top gradient bar */}
-      <div style={{
-        position: 'absolute',
-        top: 0,
-        left: 0,
-        right: 0,
-        height: '4px',
-        background: 'linear-gradient(90deg, #093047 0%, #0D5F89 50%, #0a8cc5 100%)'
-      }}></div>
-
-      {/* Header */}
-      <div style={{ 
-        display: 'flex', 
-        justifyContent: 'space-between', 
-        marginBottom: '8px', 
-        borderBottom: '1.5px solid #0D5F89', 
-        paddingBottom: '8px',
-        paddingTop: '4px'
-      }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-          <div style={{
-            width: '45px',
-            height: '45px',
-            borderRadius: '8px',
-            border: '1.5px solid #e2e8f0',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            overflow: 'hidden',
-            backgroundColor: '#ffffff',
-            flexShrink: 0
-          }}>
-            <img 
-              src="/logo.png" 
-              alt="Logo" 
-              style={{ width: '37px', height: '37px', objectFit: 'contain' }}
-              onError={(e) => { 
-                e.target.style.display = 'none'
-                e.target.parentElement.innerHTML = '<span style="color:#1e293b;font-weight:bold;font-size:16px">NG</span>'
-              }}
-            />
-          </div>
+    <div id={`pdf-content-${id}`} style={{ background: white, color: '#111', width: '210mm', minHeight: '297mm', padding: '15mm', boxSizing: 'border-box', fontFamily: 'Arial, sans-serif', fontSize: '11px' }}>
+      
+      {/* HEADER */}
+      <div style={{ display: 'flex', justifyContent: 'space-between', borderBottom: `3px solid ${navy}`, paddingBottom: '10px', marginBottom: '15px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '15px' }}>
+          <img src="/logo.png" alt="Logo" style={{ height: '60px', objectFit: 'contain' }} />
           <div>
-            <h1 style={{ fontSize: '17px', fontWeight: 'bold', color: '#1e293b', margin: '0' }}>
-              NDANDULENI GROUP
-            </h1>
-            <p style={{ fontSize: '9px', color: '#64748b', margin: '2px 0', fontStyle: 'italic' }}>
-              Innovation Without End
-            </p>
-            <p style={{ fontSize: '8px', color: '#64748b', margin: '0', lineHeight: '1.3' }}>
-              2220 Manthata Str, Ivory Park<br/>
-              Tel: 070 419 9457 | accounts@ndandulenigroup.co.za
-            </p>
+            <h1 style={{ fontSize: '20px', fontWeight: 'bold', color: navy, margin: 0, letterSpacing: '1px' }}>{COMPANY.name}</h1>
+            <p style={{ fontSize: '9px', color: silver, margin: 0, fontWeight: 'bold', letterSpacing: '2px' }}>{COMPANY.slogan}</p>
+            <p style={{ fontSize: '9px', color: '#555', margin: '2px 0 0 0' }}>{COMPANY.address} | {COMPANY.phone}</p>
+            <p style={{ fontSize: '9px', color: '#555', margin: 0 }}>{COMPANY.email} | {COMPANY.website}</p>
           </div>
         </div>
-        <div style={{ textAlign: 'right', flexShrink: 0 }}>
-          <h2 style={{ fontSize: '22px', fontWeight: 'bold', color: '#1e293b', margin: '0', letterSpacing: '2px' }}>
-            QUOTATION
+        <div style={{ textAlign: 'right' }}>
+          <h2 style={{ fontSize: '28px', fontWeight: '900', color: navy, margin: '0 0 5px 0', textTransform: 'uppercase' }}>
+            {isGov ? 'Tender Quotation' : 'Quotation'}
           </h2>
-          <div style={{
-            marginTop: '4px',
-            padding: '4px 12px',
-            background: 'linear-gradient(135deg, #093047 0%, #0D5F89 100%)',
-            borderRadius: '4px',
-            display: 'inline-block'
-          }}>
-            <p style={{ fontSize: '13px', color: '#ffffff', margin: '0', fontWeight: 'bold' }}>
-              {quotation?.quotation_number || 'Q-25-0001'}
-            </p>
-          </div>
-          <div style={{ marginTop: '6px', fontSize: '8px', color: '#64748b' }}>
-            <p style={{ margin: '1px 0' }}>Date: {formatDate(quotation?.quotation_date || new Date())}</p>
-            <p style={{ margin: '1px 0' }}>Valid Until: {formatDate(quotation?.valid_until)}</p>
-          </div>
+          <p style={{ fontSize: '12px', fontWeight: 'bold', margin: 0 }}>Ref: {quotation.quotation_number || 'DRAFT'}</p>
+          <p style={{ fontSize: '10px', margin: '2px 0' }}>Date: {fmtDate(quotation.quotation_date)}</p>
+          <p style={{ fontSize: '10px', margin: 0 }}>Valid Until: {fmtDate(quotation.valid_until)}</p>
         </div>
       </div>
 
-      {/* Client Info */}
-      <div style={{ marginBottom: '10px', display: 'flex', gap: '25px' }}>
-        <div style={{ flex: 1 }}>
-          <h3 style={{ fontSize: '9px', fontWeight: 'bold', color: '#093047', textTransform: 'uppercase', marginBottom: '3px', borderBottom: '1px solid #0D5F89', paddingBottom: '2px' }}>
-            Bill To:
-          </h3>
-          <p style={{ fontSize: '12px', fontWeight: 'bold', color: '#1e293b', margin: '0' }}>
-            {quotation?.client_name || 'Client Name'}
-          </p>
-          {quotation?.client_email && (
-            <p style={{ fontSize: '9px', color: '#64748b', margin: '1px 0' }}>{quotation.client_email}</p>
-          )}
-          {quotation?.client_phone && (
-            <p style={{ fontSize: '9px', color: '#64748b', margin: '1px 0' }}>{quotation.client_phone}</p>
-          )}
-          {quotation?.client_address && (
-            <p style={{ fontSize: '9px', color: '#64748b', margin: '1px 0', lineHeight: '1.3' }}>{quotation.client_address}</p>
-          )}
+      {/* CLIENT & RFQ INFO */}
+      <div style={{ display: 'flex', gap: '15px', marginBottom: '15px' }}>
+        <div style={{ flex: 1, border: `1px solid ${silver}`, borderRadius: '4px', padding: '10px' }}>
+          <h3 style={{ fontSize: '10px', fontWeight: 'bold', color: navy, borderBottom: `1px solid ${silver}`, paddingBottom: '3px', marginBottom: '5px', textTransform: 'uppercase' }}>Client Details</h3>
+          <p style={{ margin: '2px 0', fontWeight: 'bold' }}>{quotation.client_name}</p>
+          {quotation.contact_person && <p style={{ margin: '2px 0' }}>Attn: {quotation.contact_person}</p>}
+          {quotation.procurement_dept && <p style={{ margin: '2px 0' }}>{quotation.procurement_dept}</p>}
+          <p style={{ margin: '2px 0' }}>{quotation.client_email} | {quotation.client_phone}</p>
+          <p style={{ margin: '2px 0' }}>{quotation.client_address}</p>
         </div>
-        <div style={{ flex: 1 }}>
-          <h3 style={{ fontSize: '9px', fontWeight: 'bold', color: '#093047', textTransform: 'uppercase', marginBottom: '3px', borderBottom: '1px solid #0D5F89', paddingBottom: '2px' }}>
-            Payment Terms:
-          </h3>
-          <p style={{ fontSize: '10px', color: '#1e293b', margin: '0', fontWeight: '500' }}>
-            {quotation?.payment_terms || '50% Deposit, Balance on Completion'}
-          </p>
-          <p style={{ fontSize: '8px', color: '#64748b', margin: '3px 0' }}>EFT & Card payments accepted</p>
+        <div style={{ flex: 1, border: `1px solid ${silver}`, borderRadius: '4px', padding: '10px' }}>
+          <h3 style={{ fontSize: '10px', fontWeight: 'bold', color: navy, borderBottom: `1px solid ${silver}`, paddingBottom: '3px', marginBottom: '5px', textTransform: 'uppercase' }}>Project Info</h3>
+          <p style={{ margin: '2px 0' }}><strong>RFQ/Tender:</strong> {quotation.tender_reference || quotation.rfq_reference || 'N/A'}</p>
+          <p style={{ margin: '2px 0' }}><strong>Duration:</strong> {quotation.contract_duration || 'N/A'}</p>
+          <p style={{ margin: '2px 0' }}><strong>Prepared By:</strong> {quotation.prepared_by || 'N/A'}</p>
+          <p style={{ margin: '2px 0' }}><strong>Client Reg:</strong> {quotation.registration_number || 'N/A'}</p>
         </div>
       </div>
 
-      {/* Items Table */}
-      <table style={{ width: '100%', borderCollapse: 'collapse', marginBottom: '8px' }}>
+      {/* SITE INFO (Only shows if sites exist) */}
+      {sites && sites.length > 0 && (
+        <div style={{ border: `1px solid ${silver}`, borderRadius: '4px', padding: '10px', marginBottom: '15px' }}>
+          <h3 style={{ fontSize: '10px', fontWeight: 'bold', color: navy, borderBottom: `1px solid ${silver}`, paddingBottom: '3px', marginBottom: '5px', textTransform: 'uppercase' }}>Site(s) / Scope of Work</h3>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px' }}>
+            {sites.map((site, i) => (
+              <div key={i} style={{ flex: '1 1 45%', background: lightGrey, padding: '8px', borderRadius: '4px' }}>
+                <p style={{ margin: '0 0 3px 0', fontWeight: 'bold', color: navy }}>{site.site_name || `Site ${i+1}`}</p>
+                <p style={{ margin: '0 0 2px 0', fontSize: '9px' }}>{site.address}</p>
+                <p style={{ margin: 0, fontSize: '9px' }}>Freq: {site.cleaning_frequency} | Cleaners: {site.cleaners_required}</p>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* PRICING TABLE */}
+      <table style={{ width: '100%', borderCollapse: 'collapse', marginBottom: '15px', fontSize: '10px' }}>
         <thead>
-          <tr style={{ 
-            background: 'linear-gradient(90deg, #093047 0%, #0D5F89 100%)',
-            color: 'white'
-          }}>
-            <th style={{ padding: '5px 8px', textAlign: 'left', fontSize: '9px', fontWeight: 'bold', borderRadius: '4px 0 0 0' }}>#</th>
-            <th style={{ padding: '5px 8px', textAlign: 'left', fontSize: '9px', fontWeight: 'bold' }}>Description</th>
-            <th style={{ padding: '5px 8px', textAlign: 'center', fontSize: '9px', fontWeight: 'bold' }}>Qty</th>
-            <th style={{ padding: '5px 8px', textAlign: 'right', fontSize: '9px', fontWeight: 'bold' }}>Unit Price</th>
-            <th style={{ padding: '5px 8px', textAlign: 'right', fontSize: '9px', fontWeight: 'bold', borderRadius: '0 4px 0 0' }}>Total</th>
+          <tr style={{ background: navy, color: white }}>
+            <th style={{ padding: '8px', textAlign: 'left', border: `1px solid ${navy}`, width: '5%' }}>No</th>
+            <th style={{ padding: '8px', textAlign: 'left', border: `1px solid ${navy}` }}>Description</th>
+            <th style={{ padding: '8px', textAlign: 'center', border: `1px solid ${navy}`, width: '10%' }}>Qty</th>
+            <th style={{ padding: '8px', textAlign: 'center', border: `1px solid ${navy}`, width: '10%' }}>Unit</th>
+            <th style={{ padding: '8px', textAlign: 'right', border: `1px solid ${navy}`, width: '15%' }}>Price</th>
+            <th style={{ padding: '8px', textAlign: 'center', border: `1px solid ${navy}`, width: '10%' }}>VAT %</th>
+            <th style={{ padding: '8px', textAlign: 'right', border: `1px solid ${navy}`, width: '15%' }}>Total</th>
           </tr>
         </thead>
         <tbody>
-          {displayItems.map((item, index) => (
-            <tr key={item.id || index} style={{ borderBottom: '1px solid #e2e8f0' }}>
-              <td style={{ padding: '4px 8px', fontSize: '9px', color: '#64748b' }}>{index + 1}</td>
-              <td style={{ padding: '4px 8px', fontSize: '9px', color: '#1e293b', fontWeight: '500' }}>
-                {item.description || 'Service'}
-              </td>
-              <td style={{ padding: '4px 8px', fontSize: '9px', color: '#1e293b', textAlign: 'center' }}>{item.quantity || 1}</td>
-              <td style={{ padding: '4px 8px', fontSize: '9px', color: '#1e293b', textAlign: 'right' }}>{formatCurrency(item.unit_price)}</td>
-              <td style={{ padding: '4px 8px', fontSize: '9px', color: '#1e293b', textAlign: 'right', fontWeight: '600' }}>
-                {formatCurrency(item.total_price || (item.quantity * item.unit_price))}
-              </td>
-            </tr>
-          ))}
-          {(items || []).length > 6 && (
-            <tr>
-              <td colSpan="5" style={{ padding: '4px 8px', fontSize: '8px', color: '#64748b', textAlign: 'center', fontStyle: 'italic' }}>
-                + {items.length - 6} additional items on file
-              </td>
-            </tr>
-          )}
-          {/* Empty rows for spacing if fewer items */}
-          {displayItems.length < 3 && [...Array(3 - displayItems.length)].map((_, i) => (
-            <tr key={`empty-${i}`} style={{ borderBottom: '1px solid #e2e8f0' }}>
-              <td style={{ padding: '4px 8px' }}>&nbsp;</td>
-              <td style={{ padding: '4px 8px' }}></td>
-              <td style={{ padding: '4px 8px' }}></td>
-              <td style={{ padding: '4px 8px' }}></td>
-              <td style={{ padding: '4px 8px' }}></td>
+          {items.map((item, index) => (
+            <tr key={index} style={{ background: index % 2 === 0 ? white : lightGrey }}>
+              <td style={{ padding: '6px 8px', border: `1px solid ${silver}`, textAlign: 'center' }}>{index + 1}</td>
+              <td style={{ padding: '6px 8px', border: `1px solid ${silver}` }}>{item.description}</td>
+              <td style={{ padding: '6px 8px', border: `1px solid ${silver}`, textAlign: 'center' }}>{item.quantity}</td>
+              <td style={{ padding: '6px 8px', border: `1px solid ${silver}`, textAlign: 'center' }}>{item.unit}</td>
+              <td style={{ padding: '6px 8px', border: `1px solid ${silver}`, textAlign: 'right' }}>{fmt(item.unit_price)}</td>
+              <td style={{ padding: '6px 8px', border: `1px solid ${silver}`, textAlign: 'center' }}>{item.tax_percent}%</td>
+              <td style={{ padding: '6px 8px', border: `1px solid ${silver}`, textAlign: 'right', fontWeight: 'bold' }}>{fmt((item.quantity * item.unit_price) * (1 + item.tax_percent/100))}</td>
             </tr>
           ))}
         </tbody>
       </table>
 
-      {/* Totals */}
-      <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: '10px' }}>
-        <div style={{ width: '230px' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', padding: '4px 0', borderBottom: '1px solid #e2e8f0', fontSize: '9px' }}>
-            <span style={{ color: '#64748b' }}>Subtotal:</span>
-            <span style={{ color: '#1e293b', fontWeight: '500' }}>{formatCurrency(quotation?.subtotal)}</span>
+      {/* TOTALS */}
+      <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: '20px' }}>
+        <div style={{ width: '250px', border: `1px solid ${silver}`, borderRadius: '4px', overflow: 'hidden' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 10px', borderBottom: `1px solid ${silver}` }}>
+            <span style={{ color: '#555' }}>Subtotal:</span>
+            <span style={{ fontWeight: 'bold' }}>{fmt(subTotal)}</span>
           </div>
-          <div style={{ display: 'flex', justifyContent: 'space-between', padding: '4px 0', borderBottom: '1px solid #e2e8f0', fontSize: '9px' }}>
-            <span style={{ color: '#64748b' }}>VAT (15%):</span>
-            <span style={{ color: '#1e293b' }}>{formatCurrency(quotation?.tax_amount)}</span>
+          <div style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 10px', borderBottom: `1px solid ${silver}` }}>
+            <span style={{ color: '#555' }}>Discount:</span>
+            <span style={{ fontWeight: 'bold', color: '#DC2626' }}>-{fmt(totalDiscount)}</span>
           </div>
-          <div style={{ 
-            display: 'flex', 
-            justifyContent: 'space-between', 
-            padding: '8px 12px', 
-            fontSize: '13px', 
-            fontWeight: 'bold', 
-            background: 'linear-gradient(135deg, #093047 0%, #0D5F89 100%)',
-            marginTop: '4px', 
-            borderRadius: '6px',
-            color: 'white'
-          }}>
-            <span>TOTAL:</span>
-            <span style={{ fontSize: '15px' }}>{formatCurrency(quotation?.total_amount)}</span>
+          <div style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 10px', borderBottom: `1px solid ${silver}` }}>
+            <span style={{ color: '#555' }}>VAT (15%):</span>
+            <span style={{ fontWeight: 'bold' }}>{fmt(totalVat)}</span>
+          </div>
+          <div style={{ display: 'flex', justifyContent: 'space-between', padding: '10px', background: navy, color: white }}>
+            <span style={{ fontWeight: 'bold', fontSize: '12px' }}>Grand Total:</span>
+            <span style={{ fontWeight: 'bold', fontSize: '14px' }}>{fmt(grandTotal)}</span>
           </div>
         </div>
       </div>
 
-      {/* Terms & Conditions */}
-      <div>
-        <h3 style={{ 
-          fontSize: '9px', 
-          fontWeight: 'bold', 
-          color: '#093047', 
-          textTransform: 'uppercase', 
-          marginBottom: '4px', 
-          borderBottom: '1px solid #0D5F89', 
-          paddingBottom: '2px'
-        }}>
-          Terms & Conditions
-        </h3>
-        <div style={{ fontSize: '7.5px', color: '#475569', lineHeight: '1.5', display: 'flex', gap: '15px' }}>
+      {/* TERMS & CONDITIONS */}
+      <div style={{ marginBottom: '20px', fontSize: '9px' }}>
+        <h3 style={{ fontSize: '10px', fontWeight: 'bold', color: navy, marginBottom: '5px', textTransform: 'uppercase' }}>Terms & Conditions</h3>
+        <div style={{ display: 'flex', gap: '20px' }}>
           <div style={{ flex: 1 }}>
-            <p style={{ margin: '0 0 3px 0', fontWeight: 'bold', color: '#1e293b' }}>Deposit & Payment:</p>
-            <ul style={{ margin: '0', paddingLeft: '14px' }}>
-              <li>50% deposit required to secure booking</li>
-              <li>Balance payable upon completion</li>
-              <li>Payment methods: EFT and card (no cash)</li>
-            </ul>
-            <p style={{ margin: '5px 0 3px 0', fontWeight: 'bold', color: '#1e293b' }}>Cancellation & Rescheduling:</p>
-            <ul style={{ margin: '0', paddingLeft: '14px' }}>
-              <li>24-hour notice required for full refund</li>
-              <li>Rescheduling subject to availability</li>
-            </ul>
+            <p style={{ margin: '2px 0' }}><strong>Payment Terms:</strong> {quotation.payment_terms || '50% Deposit, Balance on Completion'}</p>
+            <p style={{ margin: '2px 0' }}><strong>Validity:</strong> {quotation.quotation_validity || '30 Days'}</p>
+            <p style={{ margin: '2px 0' }}><strong>Delivery:</strong> {quotation.service_delivery_terms || 'Standard service delivery applies.'}</p>
           </div>
           <div style={{ flex: 1 }}>
-            <p style={{ margin: '0 0 3px 0', fontWeight: 'bold', color: '#1e293b' }}>Client Responsibilities:</p>
-            <ul style={{ margin: '0', paddingLeft: '14px' }}>
-              <li>Provide access to premises</li>
-              <li>Ensure pets are secured or removed</li>
-              <li>Remove clutter and obstacles</li>
-            </ul>
-            <div style={{ 
-              marginTop: '10px', 
-              padding: '6px 10px', 
-              background: 'linear-gradient(135deg, #093047 0%, #0D5F89 100%)',
-              borderRadius: '5px',
-              color: 'white',
-              fontSize: '8px',
-              fontWeight: 'bold',
-              textAlign: 'center'
-            }}>
-              ✓ 100% Satisfaction Guaranteed
-            </div>
+            <p style={{ margin: '2px 0' }}><strong>Exclusions:</strong> {quotation.exclusions || 'None'}</p>
+            <p style={{ margin: '2px 0' }}><strong>Conditions:</strong> {quotation.special_conditions || 'None'}</p>
           </div>
         </div>
       </div>
 
-      {/* Footer */}
-      <div style={{ 
-        position: 'absolute', 
-        bottom: '10mm', 
-        left: '12mm', 
-        right: '12mm', 
-        borderTop: '1px solid #e2e8f0', 
-        paddingTop: '5px', 
-        textAlign: 'center'
-      }}>
-        <p style={{ fontSize: '7px', color: '#64748b', margin: '0' }}>
-          <strong style={{ color: '#1e293b' }}>Ndanduleni Group (Pty) Ltd</strong> | 2220 Manthata Str, Ivory Park | Tel: 070 419 9457 | accounts@ndandulenigroup.co.za
-        </p>
-        <p style={{ fontSize: '6.5px', color: '#94a3b8', margin: '1px 0' }}>
-          Quotation valid for 30 days. Thank you for your business.
-        </p>
+      {/* SIGNATURES */}
+      <div style={{ borderTop: `2px solid ${navy}`, paddingTop: '15px', marginTop: 'auto' }}>
+        <p style={{ fontSize: '10px', fontWeight: 'bold', marginBottom: '20px' }}>DECLARATION: I/We hereby confirm that the prices quoted are correct and that we have the capacity to deliver the requested services.</p>
+        <div style={{ display: 'flex', justifyContent: 'space-between', gap: '40px' }}>
+          <div style={{ flex: 1 }}>
+            <div style={{ borderBottom: `1px solid #333`, height: '30px', marginBottom: '5px' }}></div>
+            <p style={{ margin: 0, fontSize: '10px' }}>Authorised Signature (For: {COMPANY.name})</p>
+            <p style={{ margin: 0, fontSize: '9px', color: '#555' }}>Date: ____________________</p>
+          </div>
+          <div style={{ flex: 1 }}>
+            <div style={{ borderBottom: `1px solid #333`, height: '30px', marginBottom: '5px' }}></div>
+            <p style={{ margin: 0, fontSize: '10px' }}>Client Acceptance Signature</p>
+            <p style={{ margin: 0, fontSize: '9px', color: '#555' }}>Date: ____________________</p>
+          </div>
+        </div>
       </div>
 
-      {/* Bottom gradient bar */}
-      <div style={{
-        position: 'absolute',
-        bottom: 0,
-        left: 0,
-        right: 0,
-        height: '3px',
-        background: 'linear-gradient(90deg, #093047 0%, #0D5F89 50%, #0a8cc5 100%)'
-      }}></div>
+      {/* FOOTER */}
+      <div style={{ textAlign: 'center', fontSize: '8px', color: '#888', borderTop: `1px solid #ddd`, paddingTop: '10px', marginTop: '20px' }}>
+        {COMPANY.name} | Reg: {COMPANY.reg} | Tax: {COMPANY.tax} | {COMPANY.website}
+      </div>
     </div>
   )
-})
-
-QuotationPDF.displayName = 'QuotationPDF'
-
-export default QuotationPDF
+}
