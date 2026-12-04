@@ -10,7 +10,7 @@ import { Save, ChevronRight, MapPin } from 'lucide-react'
 export default function CreateSite() {
   const { id } = useParams()
   const isEdit = Boolean(id)
-  const { createSite, updateSite, fetchSite, selectedSite } = useSiteStore()
+  const { createSite, updateSite, fetchSite } = useSiteStore()
   const { clients } = useCRMStore()
   const { isDark } = useThemeStore()
   const navigate = useNavigate()
@@ -19,11 +19,16 @@ export default function CreateSite() {
   const [loading, setLoading] = useState(false)
 
   const [form, setForm] = useState({
-    site_name: '', client_id: '', category: 'Commercial',
+    site_name: '', 
+    client_id: '', 
+    client_name: '', // ✅ NEW: Manual Company Name
+    category: 'Commercial',
     address_line1: '', city: '', province: '', latitude: '', longitude: '',
     contact_person: '', contact_number: '', contact_email: '',
     contract_reference: '', contract_start_date: '', contract_end_date: '',
-    service_type: '', operating_hours: '', cleaners_required: 1, status: 'Pending Activation', notes: ''
+    service_type: '', operating_hours: '', 
+    assigned_cleaners: '', // ✅ NEW: Cleaner Names
+    status: 'Pending Activation', notes: ''
   })
 
   useEffect(() => {
@@ -41,10 +46,22 @@ export default function CreateSite() {
 
   const handleChange = (e) => setForm({ ...form, [e.target.name]: e.target.value })
 
+  // ✅ If they select from CRM, auto-fill the manual input
+  const handleClientSelect = (e) => {
+    const selectedId = e.target.value
+    const selectedClient = clients.find(c => c.id === selectedId)
+    setForm({ 
+      ...form, 
+      client_id: selectedId,
+      client_name: selectedClient ? selectedClient.company_name : form.client_name
+    })
+  }
+
   const handleSave = async () => {
     if (!form.site_name) { toast.error('Site Name is required'); return }
-    setSaving(true)
+    if (!form.client_name) { toast.error('Company Name is required'); return }
     
+    setSaving(true)
     const result = isEdit ? await updateSite(id, form) : await createSite(form)
     setSaving(false)
 
@@ -77,15 +94,21 @@ export default function CreateSite() {
             <h2 className="font-semibold text-lg border-b pb-2">Basic Information</h2>
             <div>
               <label className="text-xs text-slate-500 mb-1 block">Site Name *</label>
-              <input name="site_name" value={form.site_name} onChange={handleChange} className="w-full p-3 neu-inset rounded-xl" />
+              <input name="site_name" value={form.site_name} onChange={handleChange} className="w-full p-3 neu-inset rounded-xl" placeholder="e.g. Head Office - Building A" />
             </div>
+            
             <div>
-              <label className="text-xs text-slate-500 mb-1 block">Client / Company</label>
-              <select name="client_id" value={form.client_id} onChange={handleChange} className="w-full p-3 neu-inset rounded-xl">
-                <option value="">-- Select Client --</option>
-                {clients.map(c => <option key={c.id} value={c.id}>{c.company_name}</option>)}
-              </select>
+              <label className="text-xs text-slate-500 mb-1 block">Company / Client Name *</label>
+              <input name="client_name" value={form.client_name} onChange={handleChange} className="w-full p-3 neu-inset rounded-xl mb-2" placeholder="Type company name manually..." />
+              <div className="flex items-center gap-2">
+                <span className="text-xs text-slate-400">Or select from CRM:</span>
+                <select value={form.client_id} onChange={handleClientSelect} className="flex-1 p-2 text-sm neu-inset rounded-lg">
+                  <option value="">-- Select Existing Client --</option>
+                  {clients.map(c => <option key={c.id} value={c.id}>{c.company_name}</option>)}
+                </select>
+              </div>
             </div>
+
             <div className="grid grid-cols-2 gap-4">
               <div>
                 <label className="text-xs text-slate-500 mb-1 block">Category</label>
@@ -105,8 +128,15 @@ export default function CreateSite() {
               <input name="service_type" value={form.service_type} onChange={handleChange} className="w-full p-3 neu-inset rounded-xl" placeholder="e.g. Daily Office Cleaning" />
             </div>
             <div className="grid grid-cols-2 gap-4">
-              <div><label className="text-xs text-slate-500 mb-1 block">Required Cleaners</label><input type="number" name="cleaners_required" value={form.cleaners_required} onChange={handleChange} className="w-full p-3 neu-inset rounded-xl" /></div>
-              <div><label className="text-xs text-slate-500 mb-1 block">Operating Hours</label><input name="operating_hours" value={form.operating_hours} onChange={handleChange} className="w-full p-3 neu-inset rounded-xl" placeholder="e.g. 08:00 - 17:00" /></div>
+              {/* ✅ REMOVED cleaners_required, ADDED assigned_cleaners */}
+              <div className="col-span-2">
+                <label className="text-xs text-slate-500 mb-1 block">Assigned Cleaners (Names)</label>
+                <input name="assigned_cleaners" value={form.assigned_cleaners} onChange={handleChange} className="w-full p-3 neu-inset rounded-xl" placeholder="e.g. John Doe, Jane Smith, Peter Pan" />
+              </div>
+              <div className="col-span-2">
+                <label className="text-xs text-slate-500 mb-1 block">Operating Hours</label>
+                <input name="operating_hours" value={form.operating_hours} onChange={handleChange} className="w-full p-3 neu-inset rounded-xl" placeholder="e.g. 08:00 - 17:00" />
+              </div>
             </div>
           </div>
 
