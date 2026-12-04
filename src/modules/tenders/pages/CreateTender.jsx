@@ -27,6 +27,7 @@ export default function CreateTender() {
     title: '', reference_number: '', client_id: '', client_name: '',
     contact_person: '', contact_email: '', contact_phone: '',
     description: '', service_category: '',
+    site_address: '', // ✅ NEW: Site Address
     publication_date: '', site_briefing_date: '', site_briefing_mandatory: false,
     clarification_deadline: '', closing_date: '', closing_time: '',
     commencement_date: '', end_date: '',
@@ -44,7 +45,6 @@ export default function CreateTender() {
     { requirement_name: 'B-BBEE Affidavit/Certificate', is_mandatory: true, status: 'pending' },
   ])
 
-  // ✅ FIXED: Loads data properly without infinite re-render loops
   useEffect(() => {
     let isMounted = true
     if (isEditMode) {
@@ -62,6 +62,7 @@ export default function CreateTender() {
             contact_phone: data.contact_phone || '',
             description: data.description || '',
             service_category: data.service_category || '',
+            site_address: data.site_address || '', // ✅ NEW: Load Address
             publication_date: data.publication_date || '',
             site_briefing_date: data.site_briefing_date || '',
             site_briefing_mandatory: data.site_briefing_mandatory || false,
@@ -91,7 +92,7 @@ export default function CreateTender() {
       })
     }
     return () => { isMounted = false }
-  }, [id, isEditMode]) // Removed fetchTender to prevent re-render loops
+  }, [id, isEditMode])
 
   const handleChange = (e) => {
     const { name, value, type, checked } = e.target
@@ -124,7 +125,6 @@ export default function CreateTender() {
   const addPricingRow = () => setPricing([...pricing, { description: '', quantity: 1, unit_of_measure: 'Month', labour_cost: 0, material_cost: 0, equipment_cost: 0, transport_cost: 0, overhead_cost: 0, profit_margin_percent: 20, vat_percent: 15 }])
   const removePricingRow = (index) => { if (pricing.length > 1) setPricing(pricing.filter((_, i) => i !== index)) }
 
-  // ✅ FIXED: Saves all rows even if description is empty
   const handleSave = async () => {
     if (!form.title) { toast.error('Tender Title is required'); return }
     
@@ -142,10 +142,9 @@ export default function CreateTender() {
     if (result.success) {
       const tenderId = isEditMode ? id : result.data.id;
       
-      // ✅ Do NOT filter out empty descriptions anymore!
       const cleanPricing = pricing.map((p, index) => ({
         ...p,
-        description: p.description && p.description.trim() !== '' ? p.description : `Pricing Item ${index + 1}`, // Default name
+        description: p.description && p.description.trim() !== '' ? p.description : `Pricing Item ${index + 1}`,
         unit_price: calcUnitPrice(p),
         total_amount: calcTotal(p)
       }));
@@ -236,6 +235,13 @@ export default function CreateTender() {
                 <label className="text-xs text-slate-500 mb-1 block">Description</label>
                 <textarea name="description" value={form.description} onChange={handleChange} rows={3} className="w-full p-3 neu-inset rounded-xl" placeholder="Scope of work..." />
               </div>
+              
+              {/* ✅ NEW: Site Address Field */}
+              <div>
+                <label className="text-xs text-slate-500 mb-1 block">Site Address</label>
+                <textarea name="site_address" value={form.site_address} onChange={handleChange} rows={2} className="w-full p-3 neu-inset rounded-xl" placeholder="Physical address where services will be rendered..." />
+              </div>
+
             </div>
 
             <div className="neu-raised rounded-3xl p-6 space-y-4 bg-white dark:bg-slate-800">
