@@ -1,22 +1,20 @@
 import { useEffect, useState } from 'react'
 import { Link, useParams, useNavigate } from 'react-router-dom'
-import { motion } from 'framer-motion'
 import Navbar from '../../../components/Navbar'
 import useTenderStore from '../store/tenderStore'
 import useThemeStore from '../../../store/themeStore'
-import useSalesStore from '../../sales/store/salesStore'
 import { supabase } from '../../../lib/supabaseClient'
 import toast from 'react-hot-toast'
 import { 
   ArrowLeft, FileText, CheckCircle2, Upload, Download, 
   Trash2, DollarSign, Building2, Calendar, ShieldCheck, 
-  ExternalLink, FileSignature, RefreshCw
+  ExternalLink, FileSignature, RefreshCw, Edit // ✅ Added Edit Icon
 } from 'lucide-react'
 
 export default function TenderDetails() {
   const { id } = useParams()
   const navigate = useNavigate()
-  const { selectedTender, fetchTender, loading, updateStatus, savePricing } = useTenderStore()
+  const { selectedTender, fetchTender, loading, updateStatus } = useTenderStore()
   const { isDark } = useThemeStore()
   
   const [activeTab, setActiveTab] = useState('overview')
@@ -68,9 +66,7 @@ export default function TenderDetails() {
 
     if (window.confirm('Generate a Sales Quotation from this Tender? This will create a new quotation in your Sales module.')) {
       setGeneratingQuote(true)
-      
       try {
-        // 1. Map Tender Pricing Items to Quotation Items
         const quotationItems = selectedTender.pricing_items.map((item, index) => ({
           item_number: index + 1,
           description: item.description,
@@ -81,12 +77,10 @@ export default function TenderDetails() {
           tax_percent: Number(item.vat_percent) || 15
         }))
 
-        // 2. Calculate Totals
         const subtotal = quotationItems.reduce((sum, item) => sum + (item.quantity * item.unit_price), 0)
         const tax_amount = quotationItems.reduce((sum, item) => sum + ((item.quantity * item.unit_price) * (item.tax_percent / 100)), 0)
         const grand_total = subtotal + tax_amount
 
-        // 3. Create the Quotation payload
         const quotationData = {
           tender_id: selectedTender.id,
           client_id: selectedTender.client_id || null,
@@ -105,28 +99,18 @@ export default function TenderDetails() {
           payment_terms: '50% Deposit, Balance on Completion'
         }
 
-        // 4. Insert Quotation
-        const { data: newQuote, error: qError } = await supabase
-          .from('quotations')
-          .insert([quotationData])
-          .select()
-          .single()
-
+        const { data: newQuote, error: qError } = await supabase.from('quotations').insert([quotationData]).select().single()
         if (qError) throw qError
 
-        // 5. Insert Quotation Items
         const itemsWithId = quotationItems.map(i => ({ ...i, quotation_id: newQuote.id }))
         const { error: iError } = await supabase.from('quotation_items').insert(itemsWithId)
         if (iError) throw iError
 
-        // 6. Update Tender Status
         await updateStatus(id, 'quotation_generated')
-        
         toast.success('Quotation generated successfully!')
-        navigate(`/sales/quotations/${newQuote.id}/edit`) // Take them to the Sales module
+        navigate(`/sales/quotations/${newQuote.id}/edit`)
 
       } catch (error) {
-        console.error(error)
         toast.error('Failed to generate quotation: ' + error.message)
       } finally {
         setGeneratingQuote(false)
@@ -147,7 +131,6 @@ export default function TenderDetails() {
       <Navbar />
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-8 pb-16">
         
-        {/* Header */}
         <div className="flex items-center gap-2 mb-6 text-sm">
           <Link to="/tenders" className="text-slate-500 hover:text-emerald-600">Tenders</Link>
           <span className="text-slate-400">/</span>
@@ -160,6 +143,11 @@ export default function TenderDetails() {
             <p className="text-slate-500 font-mono text-sm">{selectedTender.tender_number} • Ref: {selectedTender.reference_number || 'N/A'}</p>
           </div>
           <div className="flex gap-3">
+            {/* ✅ NEW: Edit Button */}
+            <button onClick={() => navigate(`/tenders/edit/${id}`)} className="neu-raised neu-btn px-4 py-2 rounded-xl bg-slate-200 text-slate-700 hover:bg-slate-300 flex items-center gap-2 font-semibold">
+              <Edit className="w-4 h-4" /> Edit
+            </button>
+
             <select 
               value={selectedTender.status} 
               onChange={(e) => updateStatus(id, e.target.value)}
@@ -178,12 +166,11 @@ export default function TenderDetails() {
               className="neu-raised neu-btn px-6 py-2 rounded-xl bg-emerald-600 text-white hover:bg-emerald-700 flex items-center gap-2 font-semibold disabled:opacity-50"
             >
               {generatingQuote ? <RefreshCw className="animate-spin w-5 h-5" /> : <FileSignature className="w-5 h-5" />}
-              {selectedTender.quotation ? 'Quotation Already Generated' : 'Generate Quotation'}
+              {selectedTender.quotation ? 'Quotation Generated' : 'Generate Quotation'}
             </button>
           </div>
         </div>
 
-        {/* Quick Stats */}
         <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-8">
           <div className="neu-raised rounded-2xl p-4 bg-white dark:bg-slate-800">
             <p className="text-xs text-slate-500 mb-1">Estimated Value</p>
@@ -209,7 +196,6 @@ export default function TenderDetails() {
           </div>
         </div>
 
-        {/* Tabs */}
         <div className="flex border-b border-slate-200 dark:border-slate-700 mb-6">
           {['overview', 'pricing', 'documents'].map(tab => (
             <button key={tab} onClick={() => setActiveTab(tab)}
@@ -221,7 +207,6 @@ export default function TenderDetails() {
           ))}
         </div>
 
-        {/* TAB CONTENT */}
         {activeTab === 'overview' && (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
             <div className="neu-raised rounded-3xl p-6 bg-white dark:bg-slate-800">
