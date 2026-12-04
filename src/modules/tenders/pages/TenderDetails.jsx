@@ -8,7 +8,7 @@ import toast from 'react-hot-toast'
 import { 
   ArrowLeft, FileText, CheckCircle2, Upload, Download, 
   Trash2, DollarSign, Building2, Calendar, ShieldCheck, 
-  ExternalLink, FileSignature, RefreshCw, Edit // ✅ Added Edit Icon
+  ExternalLink, FileSignature, RefreshCw, Edit, MapPin
 } from 'lucide-react'
 
 export default function TenderDetails() {
@@ -87,7 +87,7 @@ export default function TenderDetails() {
           client_name: selectedTender.client_name || 'Tender Client',
           client_email: selectedTender.contact_email || '',
           client_phone: selectedTender.contact_phone || '',
-          client_address: '',
+          client_address: selectedTender.site_address || '', // ✅ Added site address here
           quotation_date: new Date().toISOString().split('T')[0],
           valid_until: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
           subtotal,
@@ -143,7 +143,6 @@ export default function TenderDetails() {
             <p className="text-slate-500 font-mono text-sm">{selectedTender.tender_number} • Ref: {selectedTender.reference_number || 'N/A'}</p>
           </div>
           <div className="flex gap-3">
-            {/* ✅ NEW: Edit Button */}
             <button onClick={() => navigate(`/tenders/edit/${id}`)} className="neu-raised neu-btn px-4 py-2 rounded-xl bg-slate-200 text-slate-700 hover:bg-slate-300 flex items-center gap-2 font-semibold">
               <Edit className="w-4 h-4" /> Edit
             </button>
@@ -212,16 +211,29 @@ export default function TenderDetails() {
             <div className="neu-raised rounded-3xl p-6 bg-white dark:bg-slate-800">
               <h3 className="font-bold text-lg mb-4 flex items-center gap-2"><Building2 className="w-5 h-5 text-emerald-600" /> Client Details</h3>
               <p className="text-sm mb-2"><span className="text-slate-500">Name:</span> {selectedTender.client_name}</p>
-              <p className="text-sm mb-2"><span className="text-slate-500">Contact:</span> {selectedTender.contact_person}</p>
-              <p className="text-sm mb-2"><span className="text-slate-500">Email:</span> {selectedTender.contact_email}</p>
-              <p className="text-sm mb-2"><span className="text-slate-500">Phone:</span> {selectedTender.contact_phone}</p>
+              <p className="text-sm mb-2"><span className="text-slate-500">Contact:</span> {selectedTender.contact_person || '-'}</p>
+              <p className="text-sm mb-2"><span className="text-slate-500">Email:</span> {selectedTender.contact_email || '-'}</p>
+              <p className="text-sm mb-2"><span className="text-slate-500">Phone:</span> {selectedTender.contact_phone || '-'}</p>
+              
+              {/* ✅ NEW: Site Address Display */}
+              <div className="mt-4 pt-4 border-t border-slate-200 dark:border-slate-700">
+                <p className="text-sm text-slate-500 flex items-center gap-2 mb-1"><MapPin className="w-4 h-4" /> Site Address:</p>
+                <p className="text-sm font-medium text-slate-800 dark:text-slate-200 bg-slate-50 dark:bg-slate-700/50 p-3 rounded-lg">
+                  {selectedTender.site_address || 'No address provided.'}
+                </p>
+              </div>
             </div>
+            
             <div className="neu-raised rounded-3xl p-6 bg-white dark:bg-slate-800">
-              <h3 className="font-bold text-lg mb-4 flex items-center gap-2"><Calendar className="w-5 h-5 text-emerald-600" /> Dates</h3>
+              <h3 className="font-bold text-lg mb-4 flex items-center gap-2"><Calendar className="w-5 h-5 text-emerald-600" /> Dates & Timeline</h3>
               <p className="text-sm mb-2"><span className="text-slate-500">Published:</span> {selectedTender.publication_date || '-'}</p>
               <p className="text-sm mb-2"><span className="text-slate-500">Briefing:</span> {selectedTender.site_briefing_date || '-'}</p>
               <p className="text-sm mb-2"><span className="text-slate-500">Closing:</span> {selectedTender.closing_date} at {selectedTender.closing_time}</p>
-              <p className="text-sm mb-2"><span className="text-slate-500">Notes:</span> {selectedTender.notes || '-'}</p>
+              
+              <div className="mt-4 pt-4 border-t border-slate-200 dark:border-slate-700">
+                <p className="text-sm text-slate-500 mb-1">Internal Notes:</p>
+                <p className="text-sm text-slate-700 dark:text-slate-300 italic">{selectedTender.notes || 'No notes added.'}</p>
+              </div>
             </div>
           </div>
         )}
@@ -282,8 +294,8 @@ export default function TenderDetails() {
                       <button onClick={async () => {
                         const { data } = await supabase.storage.from('tender-docs').createSignedUrl(`${id}/${doc.name}`, 60)
                         if (data) window.open(data.signedUrl, '_blank')
-                      }} className="p-2 text-blue-600 hover:bg-blue-100 rounded-lg"><Download className="w-4 h-4" /></button>
-                      <button onClick={() => handleDeleteDoc(doc.name)} className="p-2 text-red-600 hover:bg-red-100 rounded-lg"><Trash2 className="w-4 h-4" /></button>
+                      }} className="p-2 text-blue-600 hover:bg-blue-100 rounded-lg" title="Download"><Download className="w-4 h-4" /></button>
+                      <button onClick={() => handleDeleteDoc(doc.name)} className="p-2 text-red-600 hover:bg-red-100 rounded-lg" title="Delete"><Trash2 className="w-4 h-4" /></button>
                     </div>
                   </div>
                 ))}
