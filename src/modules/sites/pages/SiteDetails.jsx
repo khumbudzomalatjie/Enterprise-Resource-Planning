@@ -3,7 +3,11 @@ import { Link, useParams, useNavigate } from 'react-router-dom'
 import Navbar from '../../../components/Navbar'
 import useSiteStore from '../store/siteStore'
 import useThemeStore from '../../../store/themeStore'
-import { MapPin, Edit, Building2, Users, Clock, Briefcase, Package, ShieldCheck, AlertTriangle, DollarSign, FileText, History, ChevronRight } from 'lucide-react'
+import { 
+  MapPin, Edit, Building2, Users, Clock, Briefcase, 
+  Package, ShieldCheck, AlertTriangle, DollarSign, 
+  FileText, History, ChevronRight 
+} from 'lucide-react'
 
 export default function SiteDetails() {
   const { id } = useParams()
@@ -12,9 +16,17 @@ export default function SiteDetails() {
   const navigate = useNavigate()
   const [activeTab, setActiveTab] = useState('overview')
 
-  useEffect(() => { if (id) fetchSite(id) }, [id])
+  useEffect(() => { 
+    if (id) fetchSite(id) 
+  }, [id])
 
-  if (loading || !selectedSite) return <div className="min-h-screen flex items-center justify-center"><div className="animate-spin rounded-full h-12 w-12 border-b-2 border-emerald-600"></div></div>
+  if (loading || !selectedSite) {
+    return (
+      <div className="min-h-screen flex items-center justify-center">
+        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-emerald-600"></div>
+      </div>
+    )
+  }
 
   const tabs = [
     { id: 'overview', label: 'Overview', icon: MapPin },
@@ -70,18 +82,24 @@ export default function SiteDetails() {
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
             <div className="neu-raised rounded-3xl p-6 bg-white dark:bg-slate-800">
               <h3 className="font-bold text-lg mb-4 flex items-center gap-2"><Building2 className="w-5 h-5 text-emerald-600" /> Client & Location</h3>
-              <p className="text-sm mb-2"><span className="text-slate-500">Client:</span> {selectedSite.clients?.company_name || 'N/A'}</p>
+              <p className="text-sm mb-2"><span className="text-slate-500">Company:</span> {selectedSite.client_name || selectedSite.clients?.company_name || 'N/A'}</p>
               <p className="text-sm mb-2"><span className="text-slate-500">Address:</span> {selectedSite.address_line1}, {selectedSite.city}, {selectedSite.province}</p>
               <p className="text-sm mb-2"><span className="text-slate-500">GPS:</span> {selectedSite.latitude ? `${selectedSite.latitude}, ${selectedSite.longitude}` : 'Not set'}</p>
               <p className="text-sm mb-2"><span className="text-slate-500">Operating Hours:</span> {selectedSite.operating_hours || '-'}</p>
             </div>
             
             <div className="neu-raised rounded-3xl p-6 bg-white dark:bg-slate-800">
-              <h3 className="font-bold text-lg mb-4 flex items-center gap-2"><Users className="w-5 h-5 text-emerald-600" /> Site Contacts & Contract</h3>
+              <h3 className="font-bold text-lg mb-4 flex items-center gap-2"><Users className="w-5 h-5 text-emerald-600" /> Site Contacts & Staff</h3>
               <p className="text-sm mb-2"><span className="text-slate-500">Contact Person:</span> {selectedSite.contact_person || '-'}</p>
               <p className="text-sm mb-2"><span className="text-slate-500">Phone:</span> {selectedSite.contact_number || '-'}</p>
               <p className="text-sm mb-2"><span className="text-slate-500">Contract Ref:</span> {selectedSite.contract_reference || '-'}</p>
-              <p className="text-sm mb-2"><span className="text-slate-500">Cleaners Required:</span> {selectedSite.cleaners_required}</p>
+              
+              <div className="mt-4 pt-4 border-t border-slate-200 dark:border-slate-700">
+                <p className="text-sm text-slate-500 mb-1">Assigned Cleaners:</p>
+                <p className="text-sm font-medium text-slate-800 dark:text-slate-200 bg-slate-50 dark:bg-slate-700/50 p-3 rounded-lg">
+                  {selectedSite.assigned_cleaners || 'No cleaners listed yet.'}
+                </p>
+              </div>
             </div>
           </div>
         )}
