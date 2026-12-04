@@ -14,8 +14,7 @@ export default function CreateTender() {
   const { id } = useParams() 
   const isEditMode = Boolean(id)
 
-  // ✅ Added savePricing and saveCompliance
-  const { createTender, updateTender, fetchTender, selectedTender, savePricing, saveCompliance } = useTenderStore()
+  const { createTender, updateTender, fetchTender, savePricing, saveCompliance } = useTenderStore()
   const { clients } = useCRMStore()
   const { isDark } = useThemeStore()
   const navigate = useNavigate()
@@ -45,40 +44,50 @@ export default function CreateTender() {
     { requirement_name: 'B-BBEE Affidavit/Certificate', is_mandatory: true, status: 'pending' },
   ])
 
+  // ✅ FIXED: Uses the returned data directly instead of the stale state variable
   useEffect(() => {
     if (isEditMode) {
       setLoading(true)
-      fetchTender(id).then(() => {
-        if (selectedTender) {
+      fetchTender(id).then((data) => {
+        if (data) {
           setForm({
-            title: selectedTender.title || '',
-            reference_number: selectedTender.reference_number || '',
-            client_id: selectedTender.client_id || '',
-            client_name: selectedTender.client_name || '',
-            contact_person: selectedTender.contact_person || '',
-            contact_email: selectedTender.contact_email || '',
-            contact_phone: selectedTender.contact_phone || '',
-            description: selectedTender.description || '',
-            service_category: selectedTender.service_category || '',
-            publication_date: selectedTender.publication_date || '',
-            site_briefing_date: selectedTender.site_briefing_date || '',
-            site_briefing_mandatory: selectedTender.site_briefing_mandatory || false,
-            clarification_deadline: selectedTender.clarification_deadline || '',
-            closing_date: selectedTender.closing_date || '',
-            closing_time: selectedTender.closing_time || '',
-            commencement_date: selectedTender.commencement_date || '',
-            end_date: selectedTender.end_date || '',
-            submission_method: selectedTender.submission_method || 'Email',
-            estimated_value: selectedTender.estimated_value || 0,
-            notes: selectedTender.notes || '',
-            status: selectedTender.status || 'draft'
+            title: data.title || '',
+            reference_number: data.reference_number || '',
+            client_id: data.client_id || '',
+            client_name: data.client_name || '',
+            contact_person: data.contact_person || '',
+            contact_email: data.contact_email || '',
+            contact_phone: data.contact_phone || '',
+            description: data.description || '',
+            service_category: data.service_category || '',
+            publication_date: data.publication_date || '',
+            site_briefing_date: data.site_briefing_date || '',
+            site_briefing_mandatory: data.site_briefing_mandatory || false,
+            clarification_deadline: data.clarification_deadline || '',
+            closing_date: data.closing_date || '',
+            closing_time: data.closing_time || '',
+            commencement_date: data.commencement_date || '',
+            end_date: data.end_date || '',
+            submission_method: data.submission_method || 'Email',
+            estimated_value: data.estimated_value || 0,
+            notes: data.notes || '',
+            status: data.status || 'draft'
           })
-          if (selectedTender.pricing_items?.length > 0) setPricing(selectedTender.pricing_items)
-          if (selectedTender.compliance_items?.length > 0) setCompliance(selectedTender.compliance_items)
+          
+          // ✅ FIXED: Wait for the data to actually be here before setting pricing
+          if (data.pricing_items && data.pricing_items.length > 0) {
+            setPricing(data.pricing_items)
+          } else {
+            setPricing([{ description: '', quantity: 1, unit_of_measure: 'Month', labour_cost: 0, material_cost: 0, equipment_cost: 0, transport_cost: 0, overhead_cost: 0, profit_margin_percent: 20, vat_percent: 15 }])
+          }
+
+          if (data.compliance_items && data.compliance_items.length > 0) {
+            setCompliance(data.compliance_items)
+          }
         }
       }).finally(() => setLoading(false))
     }
-  }, [id, isEditMode])
+  }, [id, isEditMode, fetchTender])
 
   const handleChange = (e) => {
     const { name, value, type, checked } = e.target
@@ -111,7 +120,7 @@ export default function CreateTender() {
   const addPricingRow = () => setPricing([...pricing, { description: '', quantity: 1, unit_of_measure: 'Month', labour_cost: 0, material_cost: 0, equipment_cost: 0, transport_cost: 0, overhead_cost: 0, profit_margin_percent: 20, vat_percent: 15 }])
   const removePricingRow = (index) => { if (pricing.length > 1) setPricing(pricing.filter((_, i) => i !== index)) }
 
-  // ✅ FIXED: Now saves Pricing and Compliance
+  // ✅ FIXED: Will NOT navigate away if pricing fails to save to DB
   const handleSave = async () => {
     if (!form.title) { toast.error('Tender Title is required'); return }
     
@@ -129,15 +138,20 @@ export default function CreateTender() {
     if (result.success) {
       const tenderId = isEditMode ? id : result.data.id;
       
-      // ✅ 1. Save Pricing Items
       const cleanPricing = pricing.filter(p => p.description).map(p => ({
         ...p,
         unit_price: calcUnitPrice(p),
         total_amount: calcTotal(p)
       }));
-      await savePricing(tenderId, cleanPricing);
 
-      // ✅ 2. Save Compliance Items
+      // Save pricing and check if it actually succeeded
+      const pricingResult = await savePricing(tenderId, cleanPricing);
+      if (!pricingResult.success) {
+        toast.error('Costing failed to save. Please check the console.');
+        setSaving(false);
+        return; // Stop navigation!
+      }
+
       await saveCompliance(tenderId, compliance);
 
       toast.success('Tender saved successfully!')
