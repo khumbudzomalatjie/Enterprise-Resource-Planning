@@ -7,15 +7,15 @@ import useThemeStore from '../../../store/themeStore'
 import useCRMStore from '../../crm/store/crmStore'
 import toast from 'react-hot-toast'
 import { 
-  ArrowLeft, Save, Plus, Trash2, 
-  Building2, DollarSign, FileText, CheckCircle2, ChevronRight
+  Save, Plus, Trash2, DollarSign, FileText, CheckCircle2, ChevronRight
 } from 'lucide-react'
 
 export default function CreateTender() {
-  const { id } = useParams() // ✅ Get ID from URL for editing
+  const { id } = useParams() 
   const isEditMode = Boolean(id)
 
-  const { createTender, updateTender, fetchTender, selectedTender } = useTenderStore()
+  // ✅ Added savePricing and saveCompliance
+  const { createTender, updateTender, fetchTender, selectedTender, savePricing, saveCompliance } = useTenderStore()
   const { clients } = useCRMStore()
   const { isDark } = useThemeStore()
   const navigate = useNavigate()
@@ -45,7 +45,6 @@ export default function CreateTender() {
     { requirement_name: 'B-BBEE Affidavit/Certificate', is_mandatory: true, status: 'pending' },
   ])
 
-  // ✅ Load existing data if in Edit Mode
   useEffect(() => {
     if (isEditMode) {
       setLoading(true)
@@ -112,7 +111,7 @@ export default function CreateTender() {
   const addPricingRow = () => setPricing([...pricing, { description: '', quantity: 1, unit_of_measure: 'Month', labour_cost: 0, material_cost: 0, equipment_cost: 0, transport_cost: 0, overhead_cost: 0, profit_margin_percent: 20, vat_percent: 15 }])
   const removePricingRow = (index) => { if (pricing.length > 1) setPricing(pricing.filter((_, i) => i !== index)) }
 
-  // ✅ Handle Save (Create or Update)
+  // ✅ FIXED: Now saves Pricing and Compliance
   const handleSave = async () => {
     if (!form.title) { toast.error('Tender Title is required'); return }
     
@@ -128,7 +127,21 @@ export default function CreateTender() {
     }
     
     if (result.success) {
-      navigate(`/tenders/${isEditMode ? id : result.data.id}`)
+      const tenderId = isEditMode ? id : result.data.id;
+      
+      // ✅ 1. Save Pricing Items
+      const cleanPricing = pricing.filter(p => p.description).map(p => ({
+        ...p,
+        unit_price: calcUnitPrice(p),
+        total_amount: calcTotal(p)
+      }));
+      await savePricing(tenderId, cleanPricing);
+
+      // ✅ 2. Save Compliance Items
+      await saveCompliance(tenderId, compliance);
+
+      toast.success('Tender saved successfully!')
+      navigate(`/tenders/${tenderId}`)
     } else {
       setSaving(false)
     }
