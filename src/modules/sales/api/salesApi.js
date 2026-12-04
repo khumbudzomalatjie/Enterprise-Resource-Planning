@@ -61,27 +61,35 @@ export const salesApi = {
       .select()
       .single()
 
-    if (qError) return { data: null, error: qError }
+    // ✅ FIXED ERROR HANDLING: Force the exact error out so we can see it
+    if (qError) {
+      console.error("Supabase Insert Error:", qError)
+      return { data: null, error: { message: qError.message || qError.details || JSON.stringify(qError) } }
+    }
 
     // 2. Insert related arrays
     if (items && items.length > 0) {
       const itemsWithId = items.map((item, index) => ({ ...item, quotation_id: quotation.id, item_number: index + 1 }))
-      await supabase.from('quotation_items').insert(itemsWithId)
+      const { error: iError } = await supabase.from('quotation_items').insert(itemsWithId)
+      if (iError) return { data: null, error: { message: "Items Error: " + iError.message } }
     }
 
     if (costings && costings.length > 0) {
       const costingsWithId = costings.map(c => ({ ...c, quotation_id: quotation.id }))
-      await supabase.from('quotation_costings').insert(costingsWithId)
+      const { error: cError } = await supabase.from('quotation_costings').insert(costingsWithId)
+      if (cError) return { data: null, error: { message: "Costings Error: " + cError.message } }
     }
 
     if (sites && sites.length > 0) {
       const sitesWithId = sites.map(s => ({ ...s, quotation_id: quotation.id }))
-      await supabase.from('quotation_sites').insert(sitesWithId)
+      const { error: sError } = await supabase.from('quotation_sites').insert(sitesWithId)
+      if (sError) return { data: null, error: { message: "Sites Error: " + sError.message } }
     }
 
     if (compliance && compliance.length > 0) {
       const compWithId = compliance.map(c => ({ ...c, quotation_id: quotation.id }))
-      await supabase.from('quotation_compliance').insert(compWithId)
+      const { error: compError } = await supabase.from('quotation_compliance').insert(compWithId)
+      if (compError) return { data: null, error: { message: "Compliance Error: " + compError.message } }
     }
 
     return await salesApi.getQuotation(quotation.id)
@@ -94,36 +102,43 @@ export const salesApi = {
       .update({ ...quotationUpdates, updated_at: new Date().toISOString() })
       .eq('id', id)
 
-    if (qError) return { data: null, error: qError }
+    // ✅ FIXED ERROR HANDLING
+    if (qError) {
+      console.error("Supabase Update Error:", qError)
+      return { data: null, error: { message: qError.message || qError.details || JSON.stringify(qError) } }
+    }
 
-    // 2. Clean slate for related arrays (Delete old, insert new)
-    // This is the safest way to handle array updates
+    // 2. Clean slate for related arrays
     if (items !== undefined) {
       await supabase.from('quotation_items').delete().eq('quotation_id', id)
       if (items.length > 0) {
         const itemsWithId = items.map((item, index) => ({ ...item, quotation_id: id, item_number: index + 1 }))
-        await supabase.from('quotation_items').insert(itemsWithId)
+        const { error: iError } = await supabase.from('quotation_items').insert(itemsWithId)
+        if (iError) return { data: null, error: { message: "Items Error: " + iError.message } }
       }
     }
 
     if (costings !== undefined) {
       await supabase.from('quotation_costings').delete().eq('quotation_id', id)
       if (costings.length > 0) {
-        await supabase.from('quotation_costings').insert(costings.map(c => ({ ...c, quotation_id: id })))
+        const { error: cError } = await supabase.from('quotation_costings').insert(costings.map(c => ({ ...c, quotation_id: id })))
+        if (cError) return { data: null, error: { message: "Costings Error: " + cError.message } }
       }
     }
 
     if (sites !== undefined) {
       await supabase.from('quotation_sites').delete().eq('quotation_id', id)
       if (sites.length > 0) {
-        await supabase.from('quotation_sites').insert(sites.map(s => ({ ...s, quotation_id: id })))
+        const { error: sError } = await supabase.from('quotation_sites').insert(sites.map(s => ({ ...s, quotation_id: id })))
+        if (sError) return { data: null, error: { message: "Sites Error: " + sError.message } }
       }
     }
 
     if (compliance !== undefined) {
       await supabase.from('quotation_compliance').delete().eq('quotation_id', id)
       if (compliance.length > 0) {
-        await supabase.from('quotation_compliance').insert(compliance.map(c => ({ ...c, quotation_id: id })))
+        const { error: compError } = await supabase.from('quotation_compliance').insert(compliance.map(c => ({ ...c, quotation_id: id })))
+        if (compError) return { data: null, error: { message: "Compliance Error: " + compError.message } }
       }
     }
 
