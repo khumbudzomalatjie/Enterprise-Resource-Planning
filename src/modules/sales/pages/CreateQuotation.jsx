@@ -6,6 +6,8 @@ import useSalesStore from '../store/salesStore'
 import useCRMStore from '../../crm/store/crmStore'
 import useThemeStore from '../../../store/themeStore'
 import { supabase } from '../../../lib/supabaseClient'
+import html2pdf from 'html2pdf.js'
+import QuotationPDF from '../components/QuotationPDF'
 import toast from 'react-hot-toast'
 import {
   FileText, Plus, Trash2, ChevronRight, ChevronLeft,
@@ -25,12 +27,7 @@ const STEPS = [
 ]
 
 const COST_CATEGORIES = ['Labour', 'Materials', 'Equipment', 'Transport', 'PPE', 'Insurance', 'Supervision', 'Overheads']
-
-const COMPLIANCE_TYPES = [
-  'CIPC Documents', 'CSD Report', 'SARS Tax Compliance PIN', 
-  'B-BBEE Certificate/Affidavit', 'COIDA Letter of Good Standing', 
-  'Banking Confirmation', 'SBD Forms', 'Other Document'
-]
+const COMPLIANCE_TYPES = ['CIPC Documents', 'CSD Report', 'SARS Tax Compliance PIN', 'B-BBEE Certificate/Affidavit', 'COIDA Letter of Good Standing', 'Banking Confirmation', 'SBD Forms', 'Other Document']
 
 export default function CreateQuotation() {
   const { id } = useParams()
@@ -44,6 +41,7 @@ export default function CreateQuotation() {
   const [saving, setSaving] = useState(false)
   const [loading, setLoading] = useState(false)
   const [uploadingDoc, setUploadingDoc] = useState(false)
+  const [downloading, setDownloading] = useState(false)
 
   // ── FORM STATE ──
   const [formData, setFormData] = useState({
@@ -57,7 +55,6 @@ export default function CreateQuotation() {
     contact_person: '', procurement_dept: '', email: '', phone: '',
     billing_address: '', service_address: '',
 
-    // Phase 4: Terms
     payment_terms: '50% Deposit, Balance on Completion',
     quotation_validity: '30 Days',
     service_delivery_terms: '',
@@ -79,7 +76,6 @@ export default function CreateQuotation() {
   const [profitType, setProfitType] = useState('Markup')
   const [profitPercent, setProfitPercent] = useState(20)
 
-  // ✅ Phase 4: Compliance State
   const [complianceDocs, setComplianceDocs] = useState([])
 
   useEffect(() => {
@@ -138,7 +134,6 @@ export default function CreateQuotation() {
     })
   }
 
-  // Sites
   const handleSiteChange = (index, field, value) => {
     const newSites = [...sites]
     newSites[index][field] = value
@@ -147,7 +142,6 @@ export default function CreateQuotation() {
   const addSite = () => setSites([...sites, { site_name: '', address: '', building_size: '', floors: 0, offices: 0, toilets: 0, cleaning_frequency: '', operating_hours: '', cleaners_required: 1, supervisor_requirements: '', commencement_date: '', end_date: '', scope_of_work: '' }])
   const removeSite = (index) => { if (sites.length > 1) setSites(sites.filter((_, i) => i !== index)) }
 
-  // Items
   const handleItemChange = (index, field, value) => {
     const newItems = [...items]
     newItems[index][field] = value
@@ -156,7 +150,6 @@ export default function CreateQuotation() {
   const addItem = () => setItems([...items, { description: '', quantity: 1, unit: 'Month', frequency: 'Monthly', duration: '', unit_price: 0, discount_percent: 0, tax_percent: 15 }])
   const removeItem = (index) => { if (items.length > 1) setItems(items.filter((_, i) => i !== index)) }
 
-  // Costings
   const handleCostingChange = (index, field, value) => {
     const newCostings = [...costings]
     newCostings[index][field] = value
@@ -165,7 +158,6 @@ export default function CreateQuotation() {
   const addCosting = () => setCostings([...costings, { category: 'Labour', description: '', quantity: 1, unit: 'Month', unit_cost: 0 }])
   const removeCosting = (index) => { if (costings.length > 1) setCostings(costings.filter((_, i) => i !== index)) }
 
-  // ✅ Compliance Upload
   const handleDocUpload = async (e, docType) => {
     const file = e.target.files?.[0]
     if (!file) return
@@ -282,6 +274,37 @@ export default function CreateQuotation() {
     }
   }
 
+  const handleDownloadPDF = async () => {
+    if (!formData.client_name) { toast.error('Client Name is required to generate a PDF.'); return }
+    
+    setDownloading(true)
+    const element = document.getElementById(`pdf-content-preview`)
+    
+    if (!element) {
+      toast.error('PDF content not rendered yet. Please try again.')
+      setDownloading(false)
+      return
+    }
+
+    const opt = {
+      margin: 0,
+      filename: `Quotation_${formData.client_name.replace(/\s+/g, '_')}_${new Date().toISOString().split('T')[0]}.pdf`,
+      image: { type: 'jpeg', quality: 0.98 },
+      html2canvas: { scale: 2, useCORS: true },
+      jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' },
+      pagebreak: { mode: ['avoid-all', 'css', 'legacy'] }
+    }
+
+    try {
+      await html2pdf().set(opt).from(element).save()
+      toast.success('PDF Downloaded!')
+    } catch (err) {
+      toast.error('Failed to generate PDF.')
+    } finally {
+      setDownloading(false)
+    }
+  }
+
   if (loading) return <div className="min-h-screen flex items-center justify-center"><div className="animate-spin rounded-full h-12 w-12 border-b-2 border-emerald-600"></div></div>
 
   return (
@@ -324,14 +347,278 @@ export default function CreateQuotation() {
         <div className="neu-raised rounded-3xl p-6 md:p-8 bg-white dark:bg-slate-800 min-h-[500px]">
           <AnimatePresence mode="wait">
             
-            {/* STEP 1 - 4 omitted for brevity (They are the exact same as Phase 3) */}
-            {currentStep === 1 && <motion.div key="1" initial={{ opacity: 0 }} animate={{ opacity: 1 }}>Step 1 Content (Same as Phase 3)</motion.div>}
-            {currentStep === 2 && <motion.div key="2" initial={{ opacity: 0 }} animate={{ opacity: 1 }}>Step 2 Content (Same as Phase 3)</motion.div>}
-            {currentStep === 3 && <motion.div key="3" initial={{ opacity: 0 }} animate={{ opacity: 1 }}>Step 3 Content (Same as Phase 3)</motion.div>}
-            {currentStep === 4 && <motion.div key="4" initial={{ opacity: 0 }} animate={{ opacity: 1 }}>Step 4 Content (Same as Phase 3)</motion.div>}
-            {currentStep === 5 && <motion.div key="5" initial={{ opacity: 0 }} animate={{ opacity: 1 }}>Step 5 Content (Same as Phase 3)</motion.div>}
+            {/* STEP 1: QUOTATION INFO */}
+            {currentStep === 1 && (
+              <motion.div key="step1" initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }} className="space-y-6">
+                <h2 className="text-xl font-bold text-slate-800 dark:text-white border-b pb-2">Quotation Information</h2>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div>
+                    <label className="text-xs text-slate-500 mb-1 block">Quotation Type</label>
+                    <select name="template_type" value={formData.template_type} onChange={handleFormChange} className="w-full p-3 neu-inset rounded-xl">
+                      <option value="Standard">Standard Commercial</option>
+                      <option value="Government">Government / Tender</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="text-xs text-slate-500 mb-1 block">Contract Duration</label>
+                    <input name="contract_duration" value={formData.contract_duration} onChange={handleFormChange} placeholder="e.g. 12 Months" className="w-full p-3 neu-inset rounded-xl" />
+                  </div>
+                  <div>
+                    <label className="text-xs text-slate-500 mb-1 block">Quotation Date</label>
+                    <input type="date" name="quotation_date" value={formData.quotation_date} onChange={handleFormChange} className="w-full p-3 neu-inset rounded-xl" />
+                  </div>
+                  <div>
+                    <label className="text-xs text-slate-500 mb-1 block">Expiry Date</label>
+                    <input type="date" name="valid_until" value={formData.valid_until} onChange={handleFormChange} className="w-full p-3 neu-inset rounded-xl" />
+                  </div>
+                  <div>
+                    <label className="text-xs text-slate-500 mb-1 block">Related RFQ Reference</label>
+                    <input name="rfq_reference" value={formData.rfq_reference} onChange={handleFormChange} className="w-full p-3 neu-inset rounded-xl" />
+                  </div>
+                  <div>
+                    <label className="text-xs text-slate-500 mb-1 block">Tender Reference</label>
+                    <input name="tender_reference" value={formData.tender_reference} onChange={handleFormChange} className="w-full p-3 neu-inset rounded-xl" />
+                  </div>
+                </div>
+              </motion.div>
+            )}
 
-            {/* ✅ STEP 6: TERMS AND CONDITIONS */}
+            {/* STEP 2: CLIENT INFO */}
+            {currentStep === 2 && (
+              <motion.div key="step2" initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }} className="space-y-6">
+                <h2 className="text-xl font-bold text-slate-800 dark:text-white border-b pb-2">Client Information</h2>
+                <div className="bg-blue-50 dark:bg-blue-900/20 p-4 rounded-xl mb-4">
+                  <label className="text-xs text-blue-800 dark:text-blue-300 font-bold mb-1 block">Load from CRM Client</label>
+                  <select value={formData.client_id} onChange={handleClientSelect} className="w-full p-3 border border-blue-200 rounded-xl bg-white">
+                    <option value="">-- Or enter manually below --</option>
+                    {clients.map(c => <option key={c.id} value={c.id}>{c.company_name}</option>)}
+                  </select>
+                </div>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div>
+                    <label className="text-xs text-slate-500 mb-1 block">Organisation Name *</label>
+                    <input name="client_name" value={formData.client_name} onChange={handleFormChange} className="w-full p-3 neu-inset rounded-xl" />
+                  </div>
+                  <div>
+                    <label className="text-xs text-slate-500 mb-1 block">Registration Number</label>
+                    <input name="registration_number" value={formData.registration_number} onChange={handleFormChange} className="w-full p-3 neu-inset rounded-xl" />
+                  </div>
+                  <div>
+                    <label className="text-xs text-slate-500 mb-1 block">Contact Person</label>
+                    <input name="contact_person" value={formData.contact_person} onChange={handleFormChange} className="w-full p-3 neu-inset rounded-xl" />
+                  </div>
+                  <div>
+                    <label className="text-xs text-slate-500 mb-1 block">Procurement Dept / Designation</label>
+                    <input name="procurement_dept" value={formData.procurement_dept} onChange={handleFormChange} className="w-full p-3 neu-inset rounded-xl" />
+                  </div>
+                  <div>
+                    <label className="text-xs text-slate-500 mb-1 block">Email</label>
+                    <input type="email" name="email" value={formData.email} onChange={handleFormChange} className="w-full p-3 neu-inset rounded-xl" />
+                  </div>
+                  <div>
+                    <label className="text-xs text-slate-500 mb-1 block">Telephone</label>
+                    <input name="phone" value={formData.phone} onChange={handleFormChange} className="w-full p-3 neu-inset rounded-xl" />
+                  </div>
+                  <div className="md:col-span-2">
+                    <label className="text-xs text-slate-500 mb-1 block">Billing Address</label>
+                    <textarea name="billing_address" value={formData.billing_address} onChange={handleFormChange} rows={2} className="w-full p-3 neu-inset rounded-xl" />
+                  </div>
+                </div>
+              </motion.div>
+            )}
+
+            {/* STEP 3: SITES */}
+            {currentStep === 3 && (
+              <motion.div key="step3" initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }} className="space-y-6">
+                <div className="flex justify-between items-center border-b pb-2">
+                  <h2 className="text-xl font-bold text-slate-800 dark:text-white">Site Information</h2>
+                  <button onClick={addSite} className="text-sm font-semibold text-emerald-600 flex items-center gap-1 hover:text-emerald-700"><Plus className="w-4 h-4" /> Add Site</button>
+                </div>
+                
+                {sites.map((site, index) => (
+                  <div key={index} className="p-5 bg-slate-50 dark:bg-slate-700/30 rounded-2xl border border-slate-200 dark:border-slate-700 relative">
+                    <button onClick={() => removeSite(index)} className="absolute top-4 right-4 text-red-500 hover:text-red-700"><Trash2 className="w-5 h-5" /></button>
+                    <h3 className="font-bold text-sm mb-4">Site {index + 1}</h3>
+                    
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-4">
+                      <div className="md:col-span-2">
+                        <label className="text-xs text-slate-500 mb-1 block">Site Name</label>
+                        <input value={site.site_name} onChange={e => handleSiteChange(index, 'site_name', e.target.value)} className="w-full p-2 neu-inset rounded-lg text-sm" />
+                      </div>
+                      <div>
+                        <label className="text-xs text-slate-500 mb-1 block">Cleaning Frequency</label>
+                        <input value={site.cleaning_frequency} onChange={e => handleSiteChange(index, 'cleaning_frequency', e.target.value)} placeholder="e.g. Daily" className="w-full p-2 neu-inset rounded-lg text-sm" />
+                      </div>
+                      <div className="md:col-span-3">
+                        <label className="text-xs text-slate-500 mb-1 block">Site Address</label>
+                        <input value={site.address} onChange={e => handleSiteChange(index, 'address', e.target.value)} className="w-full p-2 neu-inset rounded-lg text-sm" />
+                      </div>
+                      <div>
+                        <label className="text-xs text-slate-500 mb-1 block">Building Size (m²)</label>
+                        <input value={site.building_size} onChange={e => handleSiteChange(index, 'building_size', e.target.value)} className="w-full p-2 neu-inset rounded-lg text-sm" />
+                      </div>
+                      <div>
+                        <label className="text-xs text-slate-500 mb-1 block">Floors</label>
+                        <input type="number" value={site.floors} onChange={e => handleSiteChange(index, 'floors', e.target.value)} className="w-full p-2 neu-inset rounded-lg text-sm" />
+                      </div>
+                      <div>
+                        <label className="text-xs text-slate-500 mb-1 block">Offices</label>
+                        <input type="number" value={site.offices} onChange={e => handleSiteChange(index, 'offices', e.target.value)} className="w-full p-2 neu-inset rounded-lg text-sm" />
+                      </div>
+                      <div>
+                        <label className="text-xs text-slate-500 mb-1 block">Toilets</label>
+                        <input type="number" value={site.toilets} onChange={e => handleSiteChange(index, 'toilets', e.target.value)} className="w-full p-2 neu-inset rounded-lg text-sm" />
+                      </div>
+                      <div>
+                        <label className="text-xs text-slate-500 mb-1 block">Cleaners Needed</label>
+                        <input type="number" value={site.cleaners_required} onChange={e => handleSiteChange(index, 'cleaners_required', e.target.value)} className="w-full p-2 neu-inset rounded-lg text-sm" />
+                      </div>
+                      <div>
+                        <label className="text-xs text-slate-500 mb-1 block">Operating Hours</label>
+                        <input value={site.operating_hours} onChange={e => handleSiteChange(index, 'operating_hours', e.target.value)} className="w-full p-2 neu-inset rounded-lg text-sm" />
+                      </div>
+                      <div className="md:col-span-3">
+                        <label className="text-xs text-slate-500 mb-1 block">Scope of Work</label>
+                        <textarea value={site.scope_of_work} onChange={e => handleSiteChange(index, 'scope_of_work', e.target.value)} rows={2} className="w-full p-2 neu-inset rounded-lg text-sm" />
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </motion.div>
+            )}
+
+            {/* STEP 4: SERVICE ITEMS */}
+            {currentStep === 4 && (
+              <motion.div key="step4" initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }} className="space-y-6">
+                <div className="flex justify-between items-center border-b pb-2">
+                  <div>
+                    <h2 className="text-xl font-bold text-slate-800 dark:text-white">Service Items</h2>
+                    <p className="text-xs text-slate-500">These items will appear on the final PDF.</p>
+                  </div>
+                  <button onClick={addItem} className="text-sm font-semibold text-emerald-600 flex items-center gap-1 hover:text-emerald-700"><Plus className="w-4 h-4" /> Add Item</button>
+                </div>
+
+                <div className="overflow-x-auto">
+                  <table className="w-full text-sm min-w-[800px]">
+                    <thead>
+                      <tr className="bg-slate-50 dark:bg-slate-700/50 text-left">
+                        <th className="p-2 w-1/3">Description</th>
+                        <th className="p-2 w-16">Qty</th>
+                        <th className="p-2 w-24">Unit</th>
+                        <th className="p-2 w-24">Frequency</th>
+                        <th className="p-2 w-32">Unit Price (R)</th>
+                        <th className="p-2 w-20">Disc %</th>
+                        <th className="p-2 w-32 text-right">Total</th>
+                        <th className="p-2 w-10"></th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {items.map((item, index) => (
+                        <tr key={index} className="border-b dark:border-slate-700">
+                          <td className="p-2"><input value={item.description} onChange={e => handleItemChange(index, 'description', e.target.value)} className="w-full p-2 border rounded" /></td>
+                          <td className="p-2"><input type="number" value={item.quantity} onChange={e => handleItemChange(index, 'quantity', e.target.value)} className="w-full p-2 border rounded" /></td>
+                          <td className="p-2"><input value={item.unit} onChange={e => handleItemChange(index, 'unit', e.target.value)} className="w-full p-2 border rounded" /></td>
+                          <td className="p-2"><input value={item.frequency} onChange={e => handleItemChange(index, 'frequency', e.target.value)} className="w-full p-2 border rounded" /></td>
+                          <td className="p-2"><input type="number" value={item.unit_price} onChange={e => handleItemChange(index, 'unit_price', e.target.value)} className="w-full p-2 border rounded" /></td>
+                          <td className="p-2"><input type="number" value={item.discount_percent} onChange={e => handleItemChange(index, 'discount_percent', e.target.value)} className="w-full p-2 border rounded" /></td>
+                          <td className="p-2 text-right font-bold text-emerald-600">R {calcItemTotal(item).toFixed(2)}</td>
+                          <td className="p-2 text-center"><button onClick={() => removeItem(index)} className="text-red-500 hover:text-red-700"><Trash2 className="w-4 h-4" /></button></td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+
+                <div className="flex justify-end mt-6">
+                  <div className="bg-slate-50 dark:bg-slate-700/50 p-4 rounded-xl w-72">
+                    <div className="flex justify-between text-sm mb-1"><span className="text-slate-500">Subtotal:</span><span>R {subTotal.toFixed(2)}</span></div>
+                    <div className="flex justify-between text-sm mb-1"><span className="text-slate-500">Discount:</span><span className="text-red-500">-R {totalDiscount.toFixed(2)}</span></div>
+                    <div className="flex justify-between text-sm mb-2"><span className="text-slate-500">VAT (15%):</span><span>R {totalVat.toFixed(2)}</span></div>
+                    <div className="flex justify-between text-lg font-bold pt-2 border-t dark:border-slate-600"><span>Grand Total:</span><span className="text-emerald-600">R {grandTotal.toFixed(2)}</span></div>
+                  </div>
+                </div>
+              </motion.div>
+            )}
+
+            {/* STEP 5: DETAILED COST CALCULATOR */}
+            {currentStep === 5 && (
+              <motion.div key="step5" initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }} className="space-y-6">
+                <div className="flex justify-between items-center border-b pb-2">
+                  <div>
+                    <h2 className="text-xl font-bold text-slate-800 dark:text-white flex items-center gap-2"><Calculator className="w-5 h-5 text-emerald-600" /> Internal Cost Calculator</h2>
+                    <p className="text-xs text-slate-500">Build the cost from the bottom up. This is NOT shown to the client.</p>
+                  </div>
+                  <button onClick={addCosting} className="text-sm font-semibold text-emerald-600 flex items-center gap-1 hover:text-emerald-700"><Plus className="w-4 h-4" /> Add Cost Item</button>
+                </div>
+
+                <div className="overflow-x-auto">
+                  <table className="w-full text-sm min-w-[800px]">
+                    <thead>
+                      <tr className="bg-slate-50 dark:bg-slate-700/50 text-left">
+                        <th className="p-2 w-32">Category</th>
+                        <th className="p-2 w-1/3">Description</th>
+                        <th className="p-2 w-16">Qty</th>
+                        <th className="p-2 w-20">Unit</th>
+                        <th className="p-2 w-28">Unit Cost (R)</th>
+                        <th className="p-2 w-32 text-right">Total Cost</th>
+                        <th className="p-2 w-10"></th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {costings.map((cost, index) => {
+                        const rowTotal = (Number(cost.quantity) || 0) * (Number(cost.unit_cost) || 0)
+                        return (
+                          <tr key={index} className="border-b dark:border-slate-700">
+                            <td className="p-2">
+                              <select value={cost.category} onChange={e => handleCostingChange(index, 'category', e.target.value)} className="w-full p-2 border rounded font-medium">
+                                {COST_CATEGORIES.map(c => <option key={c} value={c}>{c}</option>)}
+                              </select>
+                            </td>
+                            <td className="p-2"><input value={cost.description} onChange={e => handleCostingChange(index, 'description', e.target.value)} placeholder="e.g. 2 Cleaners Salary" className="w-full p-2 border rounded" /></td>
+                            <td className="p-2"><input type="number" value={cost.quantity} onChange={e => handleCostingChange(index, 'quantity', e.target.value)} className="w-full p-2 border rounded" /></td>
+                            <td className="p-2"><input value={cost.unit} onChange={e => handleCostingChange(index, 'unit', e.target.value)} className="w-full p-2 border rounded" /></td>
+                            <td className="p-2"><input type="number" value={cost.unit_cost} onChange={e => handleCostingChange(index, 'unit_cost', e.target.value)} className="w-full p-2 border rounded" /></td>
+                            <td className="p-2 text-right font-bold text-red-600">R {rowTotal.toFixed(2)}</td>
+                            <td className="p-2 text-center"><button onClick={() => removeCosting(index)} className="text-red-500 hover:text-red-700"><Trash2 className="w-4 h-4" /></button></td>
+                          </tr>
+                        )
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+
+                <div className="flex flex-col md:flex-row justify-between items-start md:items-end mt-8 gap-6 bg-slate-50 dark:bg-slate-700/30 p-6 rounded-2xl border border-slate-200 dark:border-slate-700">
+                  <div className="space-y-4 w-full md:w-auto">
+                    <h3 className="font-bold text-lg text-slate-800 dark:text-white">Profit Calculation</h3>
+                    <div className="flex gap-4">
+                      <div>
+                        <label className="text-xs text-slate-500 mb-1 block">Method</label>
+                        <select value={profitType} onChange={e => setProfitType(e.target.value)} className="p-2 border rounded-lg font-medium">
+                          <option value="Markup">Markup (Cost + %)</option>
+                          <option value="Margin">Gross Margin (Selling - %)</option>
+                        </select>
+                      </div>
+                      <div>
+                        <label className="text-xs text-slate-500 mb-1 block">Percentage %</label>
+                        <input type="number" value={profitPercent} onChange={e => setProfitPercent(Number(e.target.value))} className="w-24 p-2 border rounded-lg font-medium" />
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="bg-white dark:bg-slate-800 p-4 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 w-full md:w-80">
+                    <div className="flex justify-between text-sm mb-2"><span className="text-slate-500">Total Direct Cost:</span><span className="font-bold text-red-600">R {totalDirectCost.toFixed(2)}</span></div>
+                    <div className="flex justify-between text-sm mb-2"><span className="text-slate-500">Profit ({profitPercent}% {profitType}):</span><span className="font-bold text-blue-600">R {(calculatedSellingPrice - totalDirectCost).toFixed(2)}</span></div>
+                    <div className="flex justify-between text-lg font-bold pt-2 border-t dark:border-slate-600"><span>Selling Price:</span><span className="text-emerald-600">R {calculatedSellingPrice.toFixed(2)}</span></div>
+                    
+                    <button onClick={applyCostingToItems} className="w-full mt-4 py-2 bg-blue-600 text-white rounded-lg font-bold hover:bg-blue-700 transition-colors">
+                      Apply to Service Items
+                    </button>
+                  </div>
+                </div>
+              </motion.div>
+            )}
+
+            {/* STEP 6: TERMS AND CONDITIONS */}
             {currentStep === 6 && (
               <motion.div key="step6" initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }} className="space-y-6">
                 <h2 className="text-xl font-bold text-slate-800 dark:text-white border-b pb-2">Terms & Conditions</h2>
@@ -360,7 +647,7 @@ export default function CreateQuotation() {
               </motion.div>
             )}
 
-            {/* ✅ STEP 7: COMPLIANCE DOCUMENTS */}
+            {/* STEP 7: COMPLIANCE DOCUMENTS */}
             {currentStep === 7 && (
               <motion.div key="step7" initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }} className="space-y-6">
                 <div className="flex justify-between items-center border-b pb-2">
@@ -413,81 +700,44 @@ export default function CreateQuotation() {
               </motion.div>
             )}
 
-            {/* ✅ STEP 8: PREVIEW & APPROVAL */}
+            {/* STEP 8: PREVIEW & APPROVAL */}
             {currentStep === 8 && (
               <motion.div key="step8" initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }} className="space-y-6">
-                <div className="border-b pb-2">
-                  <h2 className="text-xl font-bold text-slate-800 dark:text-white flex items-center gap-2"><Eye className="w-5 h-5 text-emerald-600" /> Quotation Preview</h2>
-                  <p className="text-xs text-slate-500">Review the summary below. The final PDF will match this data.</p>
+                <div className="border-b pb-2 flex justify-between items-center">
+                  <div>
+                    <h2 className="text-xl font-bold text-slate-800 dark:text-white flex items-center gap-2"><Eye className="w-5 h-5 text-emerald-600" /> Quotation Preview</h2>
+                    <p className="text-xs text-slate-500">Review the summary below. You can download the PDF directly.</p>
+                  </div>
+                  <button 
+                    onClick={handleDownloadPDF} 
+                    disabled={downloading} 
+                    className="px-6 py-2 rounded-xl bg-emerald-600 text-white font-bold flex items-center gap-2 hover:bg-emerald-700 disabled:opacity-50"
+                  >
+                    <FileCheck className="w-4 h-4" /> {downloading ? 'Generating...' : 'Download PDF'}
+                  </button>
                 </div>
 
-                <div className="bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl p-6">
-                  {/* Header Preview */}
-                  <div className="flex justify-between items-start mb-6 border-b dark:border-slate-700 pb-4">
-                    <div>
-                      <h3 className="text-lg font-bold text-slate-800 dark:text-white">NDANDULENI GROUP</h3>
-                      <p className="text-xs text-slate-500">INNOVATION WITHOUT END</p>
-                    </div>
-                    <div className="text-right">
-                      <h4 className="text-xl font-black text-emerald-600 uppercase">Quotation</h4>
-                      <p className="text-sm font-bold text-slate-700 dark:text-slate-300">{formData.template_type} Template</p>
-                    </div>
+                {/* ON-SCREEN PREVIEW (Optional, but good UX) */}
+                <div className="bg-white text-black p-8 rounded-xl shadow-inner border border-slate-200 dark:border-slate-700 overflow-x-auto">
+                  <div className="min-w-[800px]">
+                    {/* We can use the same component to display the preview visually */}
+                    <QuotationPDF 
+                      quotation={formData} 
+                      items={items} 
+                      sites={sites} 
+                      id="preview" 
+                    />
                   </div>
+                </div>
 
-                  {/* Client Details */}
-                  <div className="grid grid-cols-2 gap-4 mb-6 text-sm">
-                    <div>
-                      <p className="text-slate-500 mb-1">Prepared For:</p>
-                      <p className="font-bold text-slate-800 dark:text-white">{formData.client_name}</p>
-                      <p className="text-slate-600 dark:text-slate-400">{formData.contact_person}</p>
-                      <p className="text-slate-600 dark:text-slate-400">{formData.email}</p>
-                    </div>
-                    <div className="text-right">
-                      <p className="text-slate-500 mb-1">Details:</p>
-                      <p className="text-slate-600 dark:text-slate-400">Date: {formData.quotation_date}</p>
-                      <p className="text-slate-600 dark:text-slate-400">Valid Until: {formData.valid_until}</p>
-                      <p className="text-slate-600 dark:text-slate-400">Ref: {formData.rfq_reference || formData.tender_reference || 'N/A'}</p>
-                    </div>
-                  </div>
-
-                  {/* Items Table Preview */}
-                  <div className="mb-6">
-                    <table className="w-full text-sm">
-                      <thead>
-                        <tr className="border-b dark:border-slate-700 text-left text-slate-500">
-                          <th className="pb-2">Description</th>
-                          <th className="pb-2">Qty</th>
-                          <th className="pb-2 text-right">Unit Price</th>
-                          <th className="pb-2 text-right">Total</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {items.filter(i => i.description).map((item, idx) => (
-                          <tr key={idx} className="border-b dark:border-slate-700/50">
-                            <td className="py-2">{item.description}</td>
-                            <td className="py-2">{item.quantity} {item.unit}</td>
-                            <td className="py-2 text-right">R {Number(item.unit_price).toFixed(2)}</td>
-                            <td className="py-2 text-right font-bold">R {calcItemTotal(item).toFixed(2)}</td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-
-                  {/* Totals Preview */}
-                  <div className="flex justify-end">
-                    <div className="w-64 text-sm">
-                      <div className="flex justify-between mb-1"><span className="text-slate-500">Subtotal:</span><span>R {subTotal.toFixed(2)}</span></div>
-                      <div className="flex justify-between mb-1"><span className="text-slate-500">Discount:</span><span>-R {totalDiscount.toFixed(2)}</span></div>
-                      <div className="flex justify-between mb-2"><span className="text-slate-500">VAT (15%):</span><span>R {totalVat.toFixed(2)}</span></div>
-                      <div className="flex justify-between font-bold text-lg pt-2 border-t dark:border-slate-700"><span>Total:</span><span className="text-emerald-600">R {grandTotal.toFixed(2)}</span></div>
-                    </div>
-                  </div>
-
-                  <div className="mt-8 pt-4 border-t dark:border-slate-700">
-                    <p className="text-xs text-slate-500 font-bold mb-1">Terms & Conditions:</p>
-                    <p className="text-xs text-slate-600 dark:text-slate-400">Payment: {formData.payment_terms} | Validity: {formData.quotation_validity}</p>
-                  </div>
+                {/* HIDDEN PDF CONTENT (This is what actually gets converted) */}
+                <div style={{ position: 'absolute', left: '-9999px', top: 0 }}>
+                  <QuotationPDF 
+                    quotation={formData} 
+                    items={items} 
+                    sites={sites} 
+                    id="preview" 
+                  />
                 </div>
 
                 <div className="flex justify-center gap-4 mt-8">
