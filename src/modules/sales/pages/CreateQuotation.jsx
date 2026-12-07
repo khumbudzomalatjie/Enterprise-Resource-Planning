@@ -18,6 +18,9 @@ export default function CreateQuotation() {
 
   const [loading, setLoading] = useState(false)
   const [saving, setSaving] = useState(false)
+  
+  // ✅ RESTORED: State for inventory services
+  const [servicesList, setServicesList] = useState([])
 
   const [formData, setFormData] = useState({
     client_id: '', client_name: '', client_email: '', client_phone: '', client_address: '',
@@ -32,8 +35,26 @@ export default function CreateQuotation() {
 
   useEffect(() => {
     fetchClients({ status: 'active' })
+    loadServices() // ✅ RESTORED: Load inventory on mount
     if (isEditMode) loadQuotation(id)
   }, [id])
+
+  // ✅ RESTORED: Fetch items from the inventory database
+  const loadServices = async () => {
+    try {
+      const { data, error } = await supabase
+        .from('products_services')
+        .select('*')
+        .eq('is_active', true)
+        .order('category', { ascending: true })
+      
+      if (!error && data) {
+        setServicesList(data)
+      }
+    } catch (err) {
+      console.error('Failed to load services', err)
+    }
+  }
 
   const loadQuotation = async (qid) => {
     setLoading(true)
@@ -63,6 +84,21 @@ export default function CreateQuotation() {
     const newItems = [...items]
     newItems[index][field] = value
     setItems(newItems)
+  }
+
+  // ✅ RESTORED: Auto-fill the row when a user selects an inventory item
+  const handleServiceSelect = (index, serviceId) => {
+    const service = servicesList.find(s => s.id === serviceId)
+    if (service) {
+      const newItems = [...items]
+      newItems[index] = {
+        ...newItems[index],
+        description: service.name,
+        unit: service.unit || 'Month',
+        unit_price: service.unit_price || 0
+      }
+      setItems(newItems)
+    }
   }
 
   const addItem = () => setItems([...items, { description: '', quantity: 1, unit: 'Month', unit_price: 0, discount_percent: 0, tax_percent: 15 }])
@@ -183,9 +219,11 @@ export default function CreateQuotation() {
           </div>
 
           <div className="overflow-x-auto">
-            <table className="w-full text-sm min-w-[700px]">
+            <table className="w-full text-sm min-w-[800px]">
               <thead>
                 <tr className="bg-slate-50 dark:bg-slate-700/50 text-left">
+                  {/* ✅ RESTORED: Added Inventory dropdown column */}
+                  <th className="p-2 w-48">Load from Inventory</th>
                   <th className="p-2">Description</th>
                   <th className="p-2 w-20">Qty</th>
                   <th className="p-2 w-24">Unit</th>
@@ -199,7 +237,20 @@ export default function CreateQuotation() {
               <tbody>
                 {items.map((item, index) => (
                   <tr key={index} className="border-b dark:border-slate-700">
-                    <td className="p-2"><input value={item.description} onChange={e => handleItemChange(index, 'description', e.target.value)} className="w-full p-2 border rounded" /></td>
+                    {/* ✅ RESTORED: Inventory Select Dropdown */}
+                    <td className="p-2">
+                      <select 
+                        className="w-full p-2 border rounded bg-blue-50 dark:bg-slate-800 text-xs font-semibold text-blue-800 dark:text-blue-300"
+                        onChange={(e) => handleServiceSelect(index, e.target.value)}
+                        value=""
+                      >
+                        <option value="">-- Select Item --</option>
+                        {servicesList.map(s => (
+                          <option key={s.id} value={s.id}>{s.category} - {s.name}</option>
+                        ))}
+                      </select>
+                    </td>
+                    <td className="p-2"><input value={item.description} onChange={e => handleItemChange(index, 'description', e.target.value)} className="w-full p-2 border rounded" placeholder="Or type custom..." /></td>
                     <td className="p-2"><input type="number" value={item.quantity} onChange={e => handleItemChange(index, 'quantity', e.target.value)} className="w-full p-2 border rounded" /></td>
                     <td className="p-2"><input value={item.unit} onChange={e => handleItemChange(index, 'unit', e.target.value)} className="w-full p-2 border rounded" /></td>
                     <td className="p-2"><input type="number" value={item.unit_price} onChange={e => handleItemChange(index, 'unit_price', e.target.value)} className="w-full p-2 border rounded" /></td>
