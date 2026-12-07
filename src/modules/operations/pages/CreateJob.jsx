@@ -5,7 +5,7 @@ import Navbar from '../../../components/Navbar'
 import useOperationsStore from '../store/operationsStore'
 import useCRMStore from '../../crm/store/crmStore'
 import useThemeStore from '../../../store/themeStore'
-import useAuthStore from '../../../authStore'
+import useAuthStore from '../../../store/authStore'  // ← FIXED PATH
 import { supabase } from '../../../lib/supabaseClient'
 import toast from 'react-hot-toast'
 import { Briefcase, Save, Send, Calendar, MapPin, Sun, Moon, Sparkles, CheckCircle2, AlertTriangle, RefreshCw } from 'lucide-react'
