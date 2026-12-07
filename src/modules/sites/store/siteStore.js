@@ -9,6 +9,7 @@ const useSiteStore = create((set, get) => ({
   attendance: [],
   jobs: [],
   jobStats: { total: 0, completed: 0, in_progress: 0, scheduled: 0, pending: 0 },
+  inventory: [], // ✅ NEW: Inventory state
   stats: { total: 0, active: 0, inactive: 0, pending: 0, review: 0, staff: 0 },
   loading: false,
 
@@ -28,10 +29,7 @@ const useSiteStore = create((set, get) => ({
   },
 
   fetchStats: async () => {
-    try {
-      const stats = await siteApi.getStats()
-      if (stats) set({ stats })
-    } catch (e) { console.error('fetchStats failed:', e) }
+    try { const stats = await siteApi.getStats(); if (stats) set({ stats }) } catch (e) { console.error(e) }
   },
 
   createSite: async (data) => {
@@ -50,10 +48,7 @@ const useSiteStore = create((set, get) => ({
   },
 
   fetchPersonnel: async (siteId) => {
-    try {
-      const { data } = await siteApi.getSitePersonnel(siteId)
-      set({ personnel: data || [] })
-    } catch (e) { set({ personnel: [] }) }
+    try { const { data } = await siteApi.getSitePersonnel(siteId); set({ personnel: data || [] }) } catch (e) { set({ personnel: [] }) }
   },
 
   assignEmployee: async (siteId, employeeId, role) => {
@@ -77,22 +72,31 @@ const useSiteStore = create((set, get) => ({
   },
 
   fetchAttendance: async (siteId) => {
-    try {
-      const { data } = await siteApi.getSiteAttendance(siteId)
-      set({ attendance: data || [] })
-    } catch (e) { set({ attendance: [] }) }
+    try { const { data } = await siteApi.getSiteAttendance(siteId); set({ attendance: data || [] }) } catch (e) { set({ attendance: [] }) }
   },
 
-  // ✅ Phase 4: Fetch Jobs
   fetchJobs: async (siteId) => {
     try {
       const { data } = await siteApi.getSiteJobs(siteId)
       const stats = await siteApi.getSiteJobStats(siteId)
       set({ jobs: data || [], jobStats: stats })
-    } catch (e) {
-      console.error('fetchJobs error:', e)
-      set({ jobs: [], jobStats: { total: 0, completed: 0, in_progress: 0, scheduled: 0, pending: 0 } })
-    }
+    } catch (e) { set({ jobs: [], jobStats: { total: 0, completed: 0, in_progress: 0, scheduled: 0, pending: 0 } }) }
+  },
+
+  // ✅ NEW: Inventory Actions
+  fetchInventory: async (siteId) => {
+    try {
+      const { data } = await siteApi.getSiteInventory(siteId)
+      set({ inventory: data || [] })
+    } catch (e) { set({ inventory: [] }) }
+  },
+
+  recordTransaction: async (siteId, data) => {
+    const { error } = await siteApi.recordInventoryTransaction({ ...data, site_id: siteId })
+    if (error) { toast.error('Failed to record transaction: ' + error.message); return { success: false } }
+    toast.success('Inventory transaction recorded!')
+    await get().fetchInventory(siteId)
+    return { success: true }
   }
 }))
 
