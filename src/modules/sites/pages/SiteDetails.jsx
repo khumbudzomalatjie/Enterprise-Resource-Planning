@@ -8,8 +8,9 @@ import toast from 'react-hot-toast'
 import { 
   MapPin, Edit, Building2, Users, Clock, Briefcase, 
   Package, ShieldCheck, AlertTriangle, DollarSign, 
-  FileText, History, ChevronRight, Plus, Trash2, UserPlus,
-  Calendar, CheckCircle2, TrendingUp, Eye, ArrowRightLeft, Upload, Download
+  FileText, History, ChevronRight, ChevronDown, ChevronUp, 
+  Plus, Trash2, UserPlus, Calendar, CheckCircle2, TrendingUp, 
+  Eye, ArrowRightLeft, Upload, Download, Search, Filter, Warehouse
 } from 'lucide-react'
 
 export default function SiteDetails() {
@@ -21,6 +22,7 @@ export default function SiteDetails() {
     attendance, fetchAttendance,
     jobs, jobStats, fetchJobs,
     inventory, fetchInventory, recordTransaction,
+    globalInventory, inventorySites, inventoryCategories, inventoryDiagnostics, fetchGlobalInventory,
     inspections, fetchInspections, createInspection,
     incidents, fetchIncidents, createIncident,
     expenses, fetchExpenses, createExpense,
@@ -49,6 +51,15 @@ export default function SiteDetails() {
   const [incForm, setIncForm] = useState({ incident_date: new Date().toISOString().split('T')[0], incident_type: 'Property Damage', severity: 'Medium', description: '', reported_by: '' })
   const [expForm, setExpForm] = useState({ expense_date: new Date().toISOString().split('T')[0], category: 'Materials', amount: 0, supplier: '', description: '' })
 
+  // Global Inventory Filters
+  const [invFilters, setInvFilters] = useState({
+    siteId: 'all',
+    category: 'all',
+    status: 'all',
+    search: ''
+  })
+  const [expandedItems, setExpandedItems] = useState({})
+
   useEffect(() => { 
     if (id) {
       fetchSite(id) 
@@ -56,6 +67,7 @@ export default function SiteDetails() {
       fetchAttendance(id)
       fetchJobs(id)
       fetchInventory(id)
+      fetchGlobalInventory(invFilters)
       fetchInspections(id)
       fetchIncidents(id)
       fetchExpenses(id)
@@ -64,18 +76,32 @@ export default function SiteDetails() {
     }
   }, [id])
 
+  // Re-fetch global inventory when filters change
+  useEffect(() => {
+    if (fetchGlobalInventory) {
+      fetchGlobalInventory(invFilters)
+    }
+  }, [invFilters.siteId, invFilters.category, invFilters.status, invFilters.search])
+
   const loadDropdowns = async () => {
     try {
       const { data: emps } = await supabase.from('employees').select('*').eq('employment_status', 'active').order('first_name')
       setAvailableEmployees(emps || [])
-      const { data: inv } = await supabase.from('inventory_items').select('*').eq('is_active', true).order('name')
+      // Removed .eq('is_active', true) to prevent the 0 inventory issue
+      const { data: inv } = await supabase.from('inventory_items').select('*').order('name')
       setAvailableInventory(inv || [])
-    } catch (e) {}
+    } catch (e) {
+      console.warn('Failed to load dropdowns:', e)
+    }
+  }
+
+  const toggleItemExpand = (itemId) => {
+    setExpandedItems(prev => ({ ...prev, [itemId]: !prev[itemId] }))
   }
 
   // Handlers
   const handleAssign = async () => { if(!empForm.employee_id) return; const r = await assignEmployee(id, empForm.employee_id, empForm.role); if(r.success) setShowAssignModal(false) }
-  const handleInventory = async () => { if(!invForm.item_id) return; const r = await recordTransaction(id, invForm); if(r.success) setShowInventoryModal(false) }
+  const handleInventory = async () => { if(!invForm.item_id) return; const r = await recordTransaction(id, invForm); if(r.success) { setShowInventoryModal(false); fetchGlobalInventory(invFilters) } }
   const handleInspection = async () => { const r = await createInspection(id, insForm); if(r.success) setShowInspectionModal(false) }
   const handleIncident = async () => { const r = await createIncident(id, incForm); if(r.success) setShowIncidentModal(false) }
   const handleExpense = async () => { const r = await createExpense(id, expForm); if(r.success) setShowExpenseModal(false) }
@@ -108,21 +134,29 @@ export default function SiteDetails() {
   const safeAttendance = attendance || []
   const safeJobs = jobs || []
   const safeInventory = inventory || []
+  const safeGlobalInventory = globalInventory || []
+  const safeInventorySites = inventorySites || []
+  const safeInventoryCategories = inventoryCategories || []
   const safeInspections = inspections || []
   const safeIncidents = incidents || []
   const safeExpenses = expenses || []
   const safeDocs = documents || []
 
-  // Inventory Math
+  // Local Site Inventory Math (used in transaction history and old summary)
   const inventorySummary = {}
   safeInventory.forEach(tx => {
     const key = tx.item_id
     if (!inventorySummary[key]) inventorySummary[key] = { item: tx.inventory_items, current: 0, issued: 0 }
     const qty = Number(tx.quantity) || 0
-    if (tx.transaction_type === 'Issued') inventorySummary[key].current += qty
-    if (tx.transaction_type === 'Issued') inventorySummary[key].issued += qty
-    if (tx.transaction_type === 'Returned' || tx.transaction_type === 'Damaged' || tx.transaction_type === 'Missing') inventorySummary[key].current -= qty
+    if (tx.transaction_type === 'Issued') { inventorySummary[key].current += qty; inventorySummary[key].issued += qty }
+    if (['Returned', 'Damaged', 'Missing'].includes(tx.transaction_type)) inventorySummary[key].current -= qty
   })
+
+  // Global Inventory Summary Cards
+  const totalItems = safeGlobalInventory.length
+  const totalStock = safeGlobalInventory.reduce((sum, i) => sum + i.overallTotal, 0)
+  const lowStockCount = safeGlobalInventory.filter(i => i.stockStatus === 'low').length
+  const outOfStockCount = safeGlobalInventory.filter(i => i.stockStatus === 'out').length
 
   return (
     <div className={`min-h-screen bg-slate-50 dark:bg-slate-900 font-['Inter'] ${isDark ? 'dark' : ''}`}>
@@ -250,32 +284,267 @@ export default function SiteDetails() {
         {/* TAB 5: INVENTORY */}
         {activeTab === 'inventory' && (
           <div className="space-y-6">
+            
+            {/* Diagnostic Panel - shows what's happening if 0 items */}
+            {safeGlobalInventory.length === 0 && (
+              <div className="neu-raised rounded-2xl p-4 bg-blue-50 dark:bg-blue-900/20 border-l-4 border-blue-500">
+                <h4 className="font-bold text-blue-800 dark:text-blue-200 text-sm mb-2">🔍 Diagnostic Info</h4>
+                <div className="text-xs text-blue-700 dark:text-blue-300 space-y-1">
+                  <p>• Items in <code>inventory_items</code> table: <strong>{inventoryDiagnostics?.itemsCount || 0}</strong></p>
+                  <p>• Active items: <strong>{inventoryDiagnostics?.activeItemsCount || 0}</strong></p>
+                  <p>• Site transactions: <strong>{inventoryDiagnostics?.transactionsCount || 0}</strong></p>
+                  {inventoryDiagnostics?.sampleFields?.length > 0 && (
+                    <p>• Item fields available: <code>{inventoryDiagnostics.sampleFields.join(', ')}</code></p>
+                  )}
+                  {inventoryDiagnostics?.error && (
+                    <p className="text-red-600 dark:text-red-400">• Error: {inventoryDiagnostics.error}</p>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {/* Summary Cards */}
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+              <div className="neu-raised rounded-2xl p-4 bg-white dark:bg-slate-800 flex items-center gap-3">
+                <Package className="w-8 h-8 text-blue-600" />
+                <div>
+                  <p className="text-xs text-slate-500">Total Items</p>
+                  <p className="text-2xl font-bold text-slate-800 dark:text-white">{totalItems}</p>
+                </div>
+              </div>
+              <div className="neu-raised rounded-2xl p-4 bg-white dark:bg-slate-800 flex items-center gap-3">
+                <Warehouse className="w-8 h-8 text-emerald-600" />
+                <div>
+                  <p className="text-xs text-slate-500">Total Stock</p>
+                  <p className="text-2xl font-bold text-emerald-600">{totalStock}</p>
+                </div>
+              </div>
+              <div className="neu-raised rounded-2xl p-4 bg-white dark:bg-slate-800 flex items-center gap-3">
+                <AlertTriangle className="w-8 h-8 text-amber-600" />
+                <div>
+                  <p className="text-xs text-slate-500">Low Stock</p>
+                  <p className="text-2xl font-bold text-amber-600">{lowStockCount}</p>
+                </div>
+              </div>
+              <div className="neu-raised rounded-2xl p-4 bg-white dark:bg-slate-800 flex items-center gap-3">
+                <AlertTriangle className="w-8 h-8 text-red-600" />
+                <div>
+                  <p className="text-xs text-slate-500">Out of Stock</p>
+                  <p className="text-2xl font-bold text-red-600">{outOfStockCount}</p>
+                </div>
+              </div>
+            </div>
+
+            {/* Filter Bar */}
+            <div className="neu-raised rounded-3xl p-4 bg-white dark:bg-slate-800">
+              <div className="flex items-center gap-2 mb-3">
+                <Filter className="w-4 h-4 text-slate-500" />
+                <h3 className="font-semibold text-sm text-slate-700 dark:text-slate-300">Filters</h3>
+              </div>
+              <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
+                <div>
+                  <label className="text-xs text-slate-500 mb-1 block">View by Site</label>
+                  <select value={invFilters.siteId} onChange={e => setInvFilters({...invFilters, siteId: e.target.value})}
+                    className="w-full p-2 border rounded-lg text-sm bg-white dark:bg-slate-700">
+                    <option value="all">All Sites (Global View)</option>
+                    <option value="current">This Site Only</option>
+                    {safeInventorySites.map(site => (
+                      <option key={site.id} value={site.id}>{site.site_name}</option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="text-xs text-slate-500 mb-1 block">Category</label>
+                  <select value={invFilters.category} onChange={e => setInvFilters({...invFilters, category: e.target.value})}
+                    className="w-full p-2 border rounded-lg text-sm bg-white dark:bg-slate-700">
+                    <option value="all">All Categories</option>
+                    {safeInventoryCategories.map(cat => (
+                      <option key={cat} value={cat}>{cat}</option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="text-xs text-slate-500 mb-1 block">Status</label>
+                  <select value={invFilters.status} onChange={e => setInvFilters({...invFilters, status: e.target.value})}
+                    className="w-full p-2 border rounded-lg text-sm bg-white dark:bg-slate-700">
+                    <option value="all">All Statuses</option>
+                    <option value="healthy">Healthy Stock</option>
+                    <option value="low">Low Stock</option>
+                    <option value="out">Out of Stock</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="text-xs text-slate-500 mb-1 block">Search</label>
+                  <div className="relative">
+                    <Search className="absolute left-2 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
+                    <input type="text" value={invFilters.search} onChange={e => setInvFilters({...invFilters, search: e.target.value})}
+                      placeholder="Search items..." className="w-full pl-8 pr-3 py-2 border rounded-lg text-sm bg-white dark:bg-slate-700" />
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Main Inventory Table */}
             <div className="neu-raised rounded-3xl p-6 bg-white dark:bg-slate-800">
               <div className="flex justify-between items-center mb-6 border-b pb-2">
-                <h3 className="font-bold text-lg flex items-center gap-2"><Package className="w-5 h-5 text-emerald-600" /> Inventory Summary</h3>
-                <button onClick={() => setShowInventoryModal(true)} className="px-4 py-2 bg-emerald-600 text-white rounded-xl font-bold flex items-center gap-2 hover:bg-emerald-700"><ArrowRightLeft className="w-4 h-4" /> Record Transaction</button>
+                <h3 className="font-bold text-lg flex items-center gap-2">
+                  <Package className="w-5 h-5 text-emerald-600" /> 
+                  Inventory ({safeGlobalInventory.length} {safeGlobalInventory.length === 1 ? 'item' : 'items'})
+                </h3>
+                <button onClick={() => setShowInventoryModal(true)} className="px-4 py-2 bg-emerald-600 text-white rounded-xl font-bold flex items-center gap-2 hover:bg-emerald-700">
+                  <ArrowRightLeft className="w-4 h-4" /> Record Transaction
+                </button>
               </div>
-              {Object.keys(inventorySummary).length === 0 ? <p className="text-slate-500 text-center py-8">No inventory recorded.</p> : (
-                <table className="w-full text-sm">
-                  <thead><tr className="bg-slate-50 dark:bg-slate-700/50 text-left"><th className="p-3">Item</th><th className="p-3 text-center">Issued</th><th className="p-3 text-right">Current on Site</th></tr></thead>
-                  <tbody>{Object.values(inventorySummary).map((sum, i) => (
-                    <tr key={i} className="border-b dark:border-slate-700">
-                      <td className="p-3 font-medium">{sum.item?.name}</td>
-                      <td className="p-3 text-center">{sum.issued} {sum.item?.unit}</td>
-                      <td className="p-3 text-right font-bold text-lg">{sum.current} {sum.item?.unit}</td>
-                    </tr>
-                  ))}</tbody>
-                </table>
+
+              {safeGlobalInventory.length === 0 ? (
+                <div className="text-center py-12">
+                  <Package className="w-16 h-16 text-slate-300 mx-auto mb-3" />
+                  <p className="text-slate-500 mb-2 font-semibold text-lg">
+                    {(inventoryDiagnostics?.itemsCount || 0) === 0 
+                      ? 'No inventory items exist in the database'
+                      : 'No items match your filters'}
+                  </p>
+                  <p className="text-sm text-slate-400 mb-4 max-w-md mx-auto">
+                    {(inventoryDiagnostics?.itemsCount || 0) === 0
+                      ? 'You need to add inventory items first. Click the button below to go to the Inventory module.'
+                      : 'Try changing the filters above to see more items.'}
+                  </p>
+                  {(inventoryDiagnostics?.itemsCount || 0) === 0 && (
+                    <Link 
+                      to="/inventory" 
+                      className="inline-flex items-center gap-2 px-6 py-3 bg-emerald-600 text-white rounded-xl font-bold hover:bg-emerald-700 transition-colors"
+                    >
+                      <Package className="w-5 h-5" /> Go to Inventory Module →
+                    </Link>
+                  )}
+                </div>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-sm">
+                    <thead>
+                      <tr className="bg-slate-50 dark:bg-slate-700/50 text-left">
+                        <th className="p-3 w-8"></th>
+                        <th className="p-3">Item</th>
+                        <th className="p-3">Category</th>
+                        <th className="p-3 text-right">Main Warehouse</th>
+                        <th className="p-3 text-right">On Sites</th>
+                        <th className="p-3 text-right">Total Stock</th>
+                        <th className="p-3 text-center">Status</th>
+                        <th className="p-3 text-center">Sites</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {safeGlobalInventory.map(item => {
+                        const isExpanded = expandedItems[item.itemId]
+                        const statusColors = {
+                          'healthy': 'bg-emerald-100 text-emerald-700',
+                          'low': 'bg-amber-100 text-amber-700',
+                          'out': 'bg-red-100 text-red-700'
+                        }
+                        const statusLabels = { 'healthy': 'Healthy', 'low': 'Low', 'out': 'Out' }
+                        const siteEntries = Object.values(item.sites)
+
+                        return (
+                          <React.Fragment key={item.itemId}>
+                            <tr className="border-b dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700/30">
+                              <td className="p-3">
+                                {siteEntries.length > 0 && (
+                                  <button onClick={() => toggleItemExpand(item.itemId)} className="text-slate-400 hover:text-slate-600">
+                                    {isExpanded ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+                                  </button>
+                                )}
+                              </td>
+                              <td className="p-3 font-medium text-slate-800 dark:text-white">{item.name}</td>
+                              <td className="p-3 text-slate-500">{item.category}</td>
+                              <td className="p-3 text-right font-mono">{item.mainStock} {item.unit}</td>
+                              <td className="p-3 text-right font-mono text-blue-600">{item.totalOnSites} {item.unit}</td>
+                              <td className="p-3 text-right font-bold font-mono text-emerald-600">{item.overallTotal} {item.unit}</td>
+                              <td className="p-3 text-center">
+                                <span className={`px-2 py-1 rounded-full text-xs font-bold ${statusColors[item.stockStatus]}`}>
+                                  {statusLabels[item.stockStatus]}
+                                </span>
+                              </td>
+                              <td className="p-3 text-center text-xs text-slate-500">{siteEntries.length}</td>
+                            </tr>
+                            
+                            {isExpanded && siteEntries.length > 0 && (
+                              <tr className="bg-slate-50 dark:bg-slate-900/50">
+                                <td colSpan={8} className="p-4">
+                                  <div className="pl-8">
+                                    <h4 className="text-xs font-bold text-slate-600 dark:text-slate-400 mb-2 uppercase">Stock by Site</h4>
+                                    <table className="w-full text-xs">
+                                      <thead>
+                                        <tr className="text-slate-500 border-b">
+                                          <th className="text-left py-1">Site</th>
+                                          <th className="text-right py-1">Issued</th>
+                                          <th className="text-right py-1">Returned</th>
+                                          <th className="text-right py-1">Damaged</th>
+                                          <th className="text-right py-1">Missing</th>
+                                          <th className="text-right py-1 font-bold">Current</th>
+                                        </tr>
+                                      </thead>
+                                      <tbody>
+                                        {siteEntries.map(siteEntry => (
+                                          <tr key={siteEntry.site_id} className="border-b dark:border-slate-800">
+                                            <td className="py-1.5 font-medium">
+                                              {siteEntry.site_name}
+                                              <span className="text-slate-400 ml-2">({siteEntry.site_code})</span>
+                                            </td>
+                                            <td className="text-right text-slate-600">{siteEntry.issued}</td>
+                                            <td className="text-right text-emerald-600">{siteEntry.returned}</td>
+                                            <td className="text-right text-red-500">{siteEntry.damaged}</td>
+                                            <td className="text-right text-orange-500">{siteEntry.missing}</td>
+                                            <td className="text-right font-bold">{Math.max(0, siteEntry.current)}</td>
+                                          </tr>
+                                        ))}
+                                      </tbody>
+                                    </table>
+                                  </div>
+                                </td>
+                              </tr>
+                            )}
+                          </React.Fragment>
+                        )
+                      })}
+                    </tbody>
+                  </table>
+                </div>
               )}
             </div>
+
+            {/* Transaction History */}
             <div className="neu-raised rounded-3xl p-6 bg-white dark:bg-slate-800">
-              <h3 className="font-bold text-lg mb-4">Transaction History</h3>
-              <div className="space-y-2">{safeInventory.map(tx => (
-                <div key={tx.id} className="flex justify-between p-3 bg-slate-50 dark:bg-slate-700/50 rounded-xl">
-                  <div><p className="font-semibold text-sm">{tx.transaction_type} - {tx.inventory_items?.name}</p><p className="text-xs text-slate-500">Qty: {tx.quantity} • {tx.notes}</p></div>
-                  <p className="text-xs text-slate-400">{new Date(tx.created_at).toLocaleDateString('en-ZA')}</p>
+              <h3 className="font-bold text-lg mb-4 border-b pb-2 flex items-center gap-2">
+                <History className="w-5 h-5 text-emerald-600" /> Recent Transactions
+              </h3>
+              {safeInventory.length === 0 ? (
+                <p className="text-slate-500 text-center py-8">No transactions recorded for this site.</p>
+              ) : (
+                <div className="space-y-2">
+                  {safeInventory.slice(0, 20).map(tx => {
+                    const txColors = {
+                      'Issued': 'bg-blue-100 text-blue-700',
+                      'Returned': 'bg-emerald-100 text-emerald-700',
+                      'Damaged': 'bg-red-100 text-red-700',
+                      'Missing': 'bg-orange-100 text-orange-700',
+                    }
+                    return (
+                      <div key={tx.id} className="flex justify-between items-center p-3 bg-slate-50 dark:bg-slate-700/50 rounded-xl">
+                        <div className="flex items-center gap-3">
+                          <span className={`px-2 py-1 rounded-full text-xs font-bold ${txColors[tx.transaction_type]}`}>
+                            {tx.transaction_type}
+                          </span>
+                          <div>
+                            <p className="font-semibold text-sm">{tx.inventory_items?.name}</p>
+                            <p className="text-xs text-slate-500">Qty: {tx.quantity} {tx.notes && `• ${tx.notes}`}</p>
+                          </div>
+                        </div>
+                        <p className="text-xs text-slate-400">{new Date(tx.created_at).toLocaleDateString('en-ZA')}</p>
+                      </div>
+                    )
+                  })}
                 </div>
-              ))}</div>
+              )}
             </div>
           </div>
         )}
@@ -434,10 +703,11 @@ export default function SiteDetails() {
         <div className="fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4" onClick={() => setShowInventoryModal(false)}>
           <div className="bg-white dark:bg-slate-800 rounded-3xl p-6 max-w-md w-full" onClick={e => e.stopPropagation()}>
             <h3 className="text-xl font-bold mb-4">Record Inventory</h3>
+            <p className="text-xs text-slate-500 mb-4">This will be recorded against <strong>{selectedSite.site_name}</strong>.</p>
             <div className="space-y-4 mb-6">
               <select value={invForm.item_id} onChange={e => setInvForm({...invForm, item_id: e.target.value})} className="w-full p-3 border rounded-xl">
                 <option value="">-- Select Item --</option>
-                {availableInventory.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+                {availableInventory.map(item => <option key={item.id} value={item.id}>{item.name} ({item.category})</option>)}
               </select>
               <select value={invForm.transaction_type} onChange={e => setInvForm({...invForm, transaction_type: e.target.value})} className="w-full p-3 border rounded-xl">
                 <option value="Issued">Issued to Site</option>
