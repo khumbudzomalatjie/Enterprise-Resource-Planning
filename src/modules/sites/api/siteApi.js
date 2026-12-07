@@ -1,6 +1,7 @@
 import { supabase } from '../../../lib/supabaseClient'
 
 export const siteApi = {
+  // ── SITES ──
   async getSites(filters = {}) {
     let query = supabase.from('sites').select('*, clients(company_name), employees(first_name, last_name)').order('created_at', { ascending: false })
     if (filters.status && filters.status !== 'all') query = query.eq('status', filters.status)
@@ -21,9 +22,7 @@ export const siteApi = {
     const cleanData = { ...siteData, site_code: code }
     Object.keys(cleanData).forEach(k => { if (cleanData[k] === '') cleanData[k] = null })
     const { data, error } = await supabase.from('sites').insert([cleanData]).select().single()
-    if (!error && data) {
-      await this.logActivity(data.id, 'Site Created', `Site ${data.site_name} was registered.`)
-    }
+    if (!error && data) { await this.logActivity(data.id, 'Site Created', `Site ${data.site_name} was registered.`) }
     return { data, error }
   },
 
@@ -31,9 +30,7 @@ export const siteApi = {
     const cleanData = { ...updates, updated_at: new Date().toISOString() }
     Object.keys(cleanData).forEach(k => { if (cleanData[k] === '') cleanData[k] = null })
     const { data, error } = await supabase.from('sites').update(cleanData).eq('id', id).select().single()
-    if (!error && data) {
-      await this.logActivity(id, 'Site Updated', `Site details were updated.`)
-    }
+    if (!error && data) { await this.logActivity(id, 'Site Updated', `Site details were updated.`) }
     return { data, error }
   },
 
@@ -48,7 +45,6 @@ export const siteApi = {
     } catch (e) { console.warn('Activity log failed:', e) }
   },
 
-  // ✅ FIX: Bulletproof getStats with try/catch
   async getStats() {
     const EMPTY = { total: 0, active: 0, inactive: 0, pending: 0, review: 0, staff: 0 }
     try {
@@ -69,51 +65,58 @@ export const siteApi = {
         staff: assignedStaff || 0
       }
     } catch (e) {
-      console.error('getStats crashed, returning empty:', e)
+      console.error('getStats crashed:', e)
       return EMPTY
     }
   },
 
+  // ── PERSONNEL ──
   async getSitePersonnel(siteId) {
     const { data, error } = await supabase
       .from('site_employee_assignments')
       .select('*, employees(id, first_name, last_name, employee_code, phone, position)')
-      .eq('site_id', siteId)
-      .eq('status', 'Active')
-      .order('created_at', { ascending: false })
+      .eq('site_id', siteId).eq('status', 'Active').order('created_at', { ascending: false })
     return { data: data || [], error }
   },
 
   async assignEmployee(siteId, employeeId, role) {
-    const { data, error } = await supabase
-      .from('site_employee_assignments')
-      .insert([{ site_id: siteId, employee_id: employeeId, role }])
-      .select().single()
+    const { data, error } = await supabase.from('site_employee_assignments').insert([{ site_id: siteId, employee_id: employeeId, role }]).select().single()
     return { data, error }
   },
 
   async removeEmployee(assignmentId) {
-    const { error } = await supabase
-      .from('site_employee_assignments')
-      .update({ status: 'Removed' })
-      .eq('id', assignmentId)
+    const { error } = await supabase.from('site_employee_assignments').update({ status: 'Removed' }).eq('id', assignmentId)
     return { error }
   },
 
+  // ── ATTENDANCE ──
   async getSiteAttendance(siteId) {
-    const { data: assignments } = await supabase
-      .from('site_employee_assignments')
-      .select('employee_id')
-      .eq('site_id', siteId)
-      .eq('status', 'Active')
+    const { data: assignments } = await supabase.from('site_employee_assignments').select('employee_id').eq('site_id', siteId).eq('status', 'Active')
     if (!assignments || assignments.length === 0) return { data: [], error: null }
     const employeeIds = assignments.map(a => a.employee_id)
-    const { data, error } = await supabase
-      .from('attendance_records')
-      .select('*, employees(first_name, last_name)')
-      .in('employee_id', employeeIds)
-      .order('attendance_date', { ascending: false })
-      .limit(50)
+    const { data, error } = await supabase.from('attendance_records').select('*, employees(first_name, last_name)').in('employee_id', employeeIds).order('attendance_date', { ascending: false }).limit(50)
     return { data: data || [], error }
+  },
+
+  // ── JOBS & OPERATIONS (Phase 4) ──
+  async getSiteJobs(siteId) {
+    const { data, error } = await supabase
+      .from('jobs')
+      .select('*, teams(team_name), job_categories(name)')
+      .eq('site_id', siteId)
+      .order('scheduled_date', { ascending: false })
+    return { data: data || [], error }
+  },
+
+  async getSiteJobStats(siteId) {
+    const { data, error } = await supabase.from('jobs').select('status').eq('site_id', siteId)
+    if (error || !data) return { total: 0, completed: 0, in_progress: 0, scheduled: 0, pending: 0 }
+    return {
+      total: data.length,
+      completed: data.filter(j => j.status === 'completed').length,
+      in_progress: data.filter(j => j.status === 'in_progress').length,
+      scheduled: data.filter(j => j.status === 'scheduled').length,
+      pending: data.filter(j => j.status === 'pending' || j.status === 'draft').length
+    }
   }
 }
