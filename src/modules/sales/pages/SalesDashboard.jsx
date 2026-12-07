@@ -114,7 +114,8 @@ export default function SalesDashboard() {
             <div className="grid grid-cols-2 gap-4">
               {[
                 { label: 'New Client Quote', icon: Plus, path: '/sales/quotations/new', color: 'text-emerald-600' },
-                { label: 'New Tender Quote', icon: Briefcase, path: '/tenders/new', color: 'text-slate-800' },
+                // ✅ UPDATED: Routes directly to the 8-step Tender Wizard
+                { label: 'New Tender Quote', icon: Briefcase, path: '/sales/quotations/tender/new', color: 'text-slate-800' },
                 { label: 'View Invoices', icon: Receipt, path: '/sales/invoices', color: 'text-purple-600' },
                 { label: 'Record Payment', icon: DollarSign, path: '/sales/payments', color: 'text-blue-600' },
               ].map(action => (
