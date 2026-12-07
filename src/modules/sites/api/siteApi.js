@@ -50,32 +50,19 @@ export const siteApi = {
     try {
       const { data: sites, error } = await supabase.from('sites').select('status')
       if (error || !sites) return EMPTY
-
-      const { count: assignedStaff } = await supabase
-        .from('site_employee_assignments')
-        .select('*', { count: 'exact', head: true })
-        .eq('status', 'Active')
-
+      const { count: assignedStaff } = await supabase.from('site_employee_assignments').select('*', { count: 'exact', head: true }).eq('status', 'Active')
       return {
-        total: sites.length,
-        active: sites.filter(s => s.status === 'Active').length,
+        total: sites.length, active: sites.filter(s => s.status === 'Active').length,
         inactive: sites.filter(s => s.status === 'Inactive').length,
         pending: sites.filter(s => s.status === 'Pending Activation').length,
-        review: sites.filter(s => s.status === 'Under Review').length,
-        staff: assignedStaff || 0
+        review: sites.filter(s => s.status === 'Under Review').length, staff: assignedStaff || 0
       }
-    } catch (e) {
-      console.error('getStats crashed:', e)
-      return EMPTY
-    }
+    } catch (e) { return EMPTY }
   },
 
   // ── PERSONNEL ──
   async getSitePersonnel(siteId) {
-    const { data, error } = await supabase
-      .from('site_employee_assignments')
-      .select('*, employees(id, first_name, last_name, employee_code, phone, position)')
-      .eq('site_id', siteId).eq('status', 'Active').order('created_at', { ascending: false })
+    const { data, error } = await supabase.from('site_employee_assignments').select('*, employees(id, first_name, last_name, employee_code, phone, position)').eq('site_id', siteId).eq('status', 'Active').order('created_at', { ascending: false })
     return { data: data || [], error }
   },
 
@@ -98,13 +85,9 @@ export const siteApi = {
     return { data: data || [], error }
   },
 
-  // ── JOBS & OPERATIONS (Phase 4) ──
+  // ── JOBS & OPERATIONS ──
   async getSiteJobs(siteId) {
-    const { data, error } = await supabase
-      .from('jobs')
-      .select('*, teams(team_name), job_categories(name)')
-      .eq('site_id', siteId)
-      .order('scheduled_date', { ascending: false })
+    const { data, error } = await supabase.from('jobs').select('*, teams(team_name), job_categories(name)').eq('site_id', siteId).order('scheduled_date', { ascending: false })
     return { data: data || [], error }
   },
 
@@ -112,11 +95,30 @@ export const siteApi = {
     const { data, error } = await supabase.from('jobs').select('status').eq('site_id', siteId)
     if (error || !data) return { total: 0, completed: 0, in_progress: 0, scheduled: 0, pending: 0 }
     return {
-      total: data.length,
-      completed: data.filter(j => j.status === 'completed').length,
+      total: data.length, completed: data.filter(j => j.status === 'completed').length,
       in_progress: data.filter(j => j.status === 'in_progress').length,
       scheduled: data.filter(j => j.status === 'scheduled').length,
       pending: data.filter(j => j.status === 'pending' || j.status === 'draft').length
     }
+  },
+
+  // ── INVENTORY & EQUIPMENT (Phase 5) ──
+  async getSiteInventory(siteId) {
+    const { data, error } = await supabase
+      .from('site_inventory_transactions')
+      .select('*, inventory_items(name, category, unit)')
+      .eq('site_id', siteId)
+      .order('created_at', { ascending: false })
+    return { data: data || [], error }
+  },
+
+  async recordInventoryTransaction(transactionData) {
+    const { data: { user } } = await supabase.auth.getUser()
+    const { data, error } = await supabase
+      .from('site_inventory_transactions')
+      .insert([{ ...transactionData, recorded_by: user?.id }])
+      .select()
+      .single()
+    return { data, error }
   }
 }
