@@ -99,34 +99,54 @@ export const siteApi = {
     }
   },
 
-  // ── INVENTORY (Site-scoped) ──
+  // ── INVENTORY ──
   async getSiteInventory(siteId) {
     const { data, error } = await supabase.from('site_inventory_transactions').select('*, inventory_items(name, category, unit)').eq('site_id', siteId).order('created_at', { ascending: false })
     return { data: data || [], error }
   },
-
   async recordInventoryTransaction(transactionData) {
     const { data: { user } } = await supabase.auth.getUser()
     const { data, error } = await supabase.from('site_inventory_transactions').insert([{ ...transactionData, recorded_by: user?.id }]).select().single()
     return { data, error }
   },
 
-  // ✅ NEW: GLOBAL INVENTORY - Shows all items across all sites + main warehouse
+  // ✅ FIXED: More robust global inventory with diagnostics
   async getGlobalInventory(filters = {}) {
+    const diagnostics = {
+      itemsCount: 0,
+      activeItemsCount: 0,
+      transactionsCount: 0,
+      sampleFields: [],
+      error: null
+    }
+
     try {
-      // 1. Fetch all inventory items
-      const { data: items, error: itemsErr } = await supabase
+      // 1. Fetch ALL inventory items (NO is_active filter — we'll handle client-side)
+      const { data: allItems, error: itemsErr } = await supabase
         .from('inventory_items')
         .select('*')
-        .eq('is_active', true)
         .order('name')
       
       if (itemsErr) {
-        console.error('Inventory items error:', itemsErr)
-        return { data: [], sites: [], error: itemsErr }
+        console.error('❌ inventory_items query failed:', itemsErr)
+        diagnostics.error = itemsErr.message
+        return { data: [], sites: [], categories: [], transactions: [], diagnostics, error: itemsErr }
       }
 
-      // 2. Fetch all sites for reference
+      const items = allItems || []
+      diagnostics.itemsCount = items.length
+      diagnostics.activeItemsCount = items.filter(i => i.is_active !== false).length
+      
+      if (items.length > 0) {
+        diagnostics.sampleFields = Object.keys(items[0])
+        console.log(`✅ Loaded ${items.length} inventory items`)
+        console.log('Sample item fields:', diagnostics.sampleFields)
+        console.log('Sample item:', items[0])
+      } else {
+        console.warn('⚠️ inventory_items table is EMPTY')
+      }
+
+      // 2. Fetch all sites
       const { data: sites } = await supabase
         .from('sites')
         .select('id, site_name, site_code, status')
@@ -138,19 +158,29 @@ export const siteApi = {
         .select('*, sites(site_name, site_code)')
         .order('created_at', { ascending: false })
 
-      // 4. Build aggregation map
+      diagnostics.transactionsCount = transactions?.length || 0
+      console.log(`✅ Loaded ${diagnostics.transactionsCount} site transactions`)
+
+      // 4. Build aggregation
       const inventoryMap = {}
       
-      ;(items || []).forEach(item => {
-        const mainStock = Number(item.quantity_available ?? item.current_stock ?? item.stock_quantity ?? 0)
+      items.forEach(item => {
+        // Try multiple common field names for stock quantity
+        const mainStock = Number(
+          item.quantity_available ?? 
+          item.current_stock ?? 
+          item.stock_quantity ?? 
+          item.quantity ?? 
+          0
+        )
         const reorderLevel = Number(item.reorder_level ?? item.minimum_stock ?? 10)
         
         inventoryMap[item.id] = {
           item,
           itemId: item.id,
-          name: item.name || 'Unknown',
-          category: item.category || 'Uncategorized',
-          unit: item.unit || 'units',
+          name: item.name || item.item_name || item.description || 'Unknown Item',
+          category: item.category || item.item_category || 'Uncategorized',
+          unit: item.unit || item.unit_of_measure || 'units',
           mainStock,
           reorderLevel,
           sites: {},
@@ -159,7 +189,8 @@ export const siteApi = {
           totalDamaged: 0,
           totalMissing: 0,
           totalOnSites: 0,
-          overallTotal: mainStock
+          overallTotal: mainStock,
+          isActive: item.is_active !== false
         }
       })
 
@@ -208,7 +239,6 @@ export const siteApi = {
         entry.totalOnSites = Object.values(entry.sites).reduce((s, site) => s + Math.max(0, site.current), 0)
         entry.overallTotal = entry.mainStock + entry.totalOnSites
         
-        // Determine stock status
         if (entry.overallTotal === 0) entry.stockStatus = 'out'
         else if (entry.overallTotal < entry.reorderLevel) entry.stockStatus = 'low'
         else entry.stockStatus = 'healthy'
@@ -219,7 +249,6 @@ export const siteApi = {
       // 7. Apply filters
       let filtered = result
       
-      // Site filter
       if (filters.siteId && filters.siteId !== 'all') {
         filtered = filtered.filter(e => {
           if (filters.siteId === 'current') {
@@ -230,17 +259,14 @@ export const siteApi = {
         })
       }
       
-      // Category filter
       if (filters.category && filters.category !== 'all') {
         filtered = filtered.filter(e => e.category === filters.category)
       }
       
-      // Status filter
       if (filters.status && filters.status !== 'all') {
         filtered = filtered.filter(e => e.stockStatus === filters.status)
       }
       
-      // Search filter
       if (filters.search && filters.search.trim()) {
         const q = filters.search.toLowerCase()
         filtered = filtered.filter(e => 
@@ -249,19 +275,20 @@ export const siteApi = {
         )
       }
 
-      // Extract unique categories for filter dropdown
-      const categories = [...new Set((items || []).map(i => i.category).filter(Boolean))].sort()
+      const categories = [...new Set((items || []).map(i => i.category || i.item_category).filter(Boolean))].sort()
 
       return {
         data: filtered,
         sites: sites || [],
         categories,
         transactions: transactions || [],
+        diagnostics,
         error: null
       }
     } catch (err) {
       console.error('getGlobalInventory error:', err)
-      return { data: [], sites: [], categories: [], transactions: [], error: err }
+      diagnostics.error = err.message
+      return { data: [], sites: [], categories: [], transactions: [], diagnostics, error: err }
     }
   },
 
