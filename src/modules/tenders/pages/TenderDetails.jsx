@@ -87,7 +87,7 @@ export default function TenderDetails() {
           client_name: selectedTender.client_name || 'Tender Client',
           client_email: selectedTender.contact_email || '',
           client_phone: selectedTender.contact_phone || '',
-          client_address: selectedTender.site_address || '', // ✅ Added site address here
+          client_address: selectedTender.site_address || '',
           quotation_date: new Date().toISOString().split('T')[0],
           valid_until: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
           subtotal,
@@ -96,7 +96,8 @@ export default function TenderDetails() {
           total_amount: grand_total,
           notes: `Generated from Tender: ${selectedTender.tender_number} - ${selectedTender.title}`,
           status: 'draft',
-          payment_terms: '50% Deposit, Balance on Completion'
+          payment_terms: '50% Deposit, Balance on Completion',
+          template_type: 'Government' // ✅ Set default template to Government for tenders
         }
 
         const { data: newQuote, error: qError } = await supabase.from('quotations').insert([quotationData]).select().single()
@@ -108,7 +109,9 @@ export default function TenderDetails() {
 
         await updateStatus(id, 'quotation_generated')
         toast.success('Quotation generated successfully!')
-        navigate(`/sales/quotations/${newQuote.id}/edit`)
+        
+        // ✅ UPDATED: Redirect to the 8-Step Tender Wizard, not the standard client quote
+        navigate(`/sales/quotations/tender/${newQuote.id}`)
 
       } catch (error) {
         toast.error('Failed to generate quotation: ' + error.message)
@@ -186,7 +189,8 @@ export default function TenderDetails() {
           <div className="neu-raised rounded-2xl p-4 bg-white dark:bg-slate-800">
             <p className="text-xs text-slate-500 mb-1">Linked Quotation</p>
             {selectedTender.quotation ? (
-              <Link to={`/sales/quotations/${selectedTender.quotation.id}/edit`} className="text-xl font-bold text-blue-600 flex items-center gap-1 hover:underline">
+              // ✅ UPDATED: Links to the Tender Wizard, not the standard edit page
+              <Link to={`/sales/quotations/tender/${selectedTender.quotation.id}`} className="text-xl font-bold text-blue-600 flex items-center gap-1 hover:underline">
                 {selectedTender.quotation.quotation_number} <ExternalLink className="w-4 h-4" />
               </Link>
             ) : (
@@ -215,7 +219,6 @@ export default function TenderDetails() {
               <p className="text-sm mb-2"><span className="text-slate-500">Email:</span> {selectedTender.contact_email || '-'}</p>
               <p className="text-sm mb-2"><span className="text-slate-500">Phone:</span> {selectedTender.contact_phone || '-'}</p>
               
-              {/* ✅ NEW: Site Address Display */}
               <div className="mt-4 pt-4 border-t border-slate-200 dark:border-slate-700">
                 <p className="text-sm text-slate-500 flex items-center gap-2 mb-1"><MapPin className="w-4 h-4" /> Site Address:</p>
                 <p className="text-sm font-medium text-slate-800 dark:text-slate-200 bg-slate-50 dark:bg-slate-700/50 p-3 rounded-lg">
