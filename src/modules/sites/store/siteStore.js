@@ -9,7 +9,11 @@ const useSiteStore = create((set, get) => ({
   attendance: [],
   jobs: [],
   jobStats: { total: 0, completed: 0, in_progress: 0, scheduled: 0, pending: 0 },
-  inventory: [], // ✅ NEW: Inventory state
+  inventory: [],
+  inspections: [],
+  incidents: [],
+  expenses: [],
+  documents: [],
   stats: { total: 0, active: 0, inactive: 0, pending: 0, review: 0, staff: 0 },
   loading: false,
 
@@ -29,7 +33,7 @@ const useSiteStore = create((set, get) => ({
   },
 
   fetchStats: async () => {
-    try { const stats = await siteApi.getStats(); if (stats) set({ stats }) } catch (e) { console.error(e) }
+    try { const stats = await siteApi.getStats(); if (stats) set({ stats }) } catch (e) {}
   },
 
   createSite: async (data) => {
@@ -50,25 +54,15 @@ const useSiteStore = create((set, get) => ({
   fetchPersonnel: async (siteId) => {
     try { const { data } = await siteApi.getSitePersonnel(siteId); set({ personnel: data || [] }) } catch (e) { set({ personnel: [] }) }
   },
-
   assignEmployee: async (siteId, employeeId, role) => {
     const { error } = await siteApi.assignEmployee(siteId, employeeId, role)
-    if (error) {
-      if (error.code === '23505') toast.error('Employee is already assigned to this site.')
-      else toast.error('Failed to assign employee: ' + error.message)
-      return { success: false }
-    }
-    toast.success('Employee assigned successfully!')
-    await get().fetchPersonnel(siteId)
-    return { success: true }
+    if (error) { toast.error('Failed to assign'); return { success: false } }
+    toast.success('Assigned successfully!'); await get().fetchPersonnel(siteId); return { success: true }
   },
-
   removeEmployee: async (assignmentId, siteId) => {
     const { error } = await siteApi.removeEmployee(assignmentId)
-    if (error) { toast.error('Failed to remove employee'); return { success: false } }
-    toast.success('Employee removed from site')
-    await get().fetchPersonnel(siteId)
-    return { success: true }
+    if (error) { toast.error('Failed to remove'); return { success: false } }
+    toast.success('Removed'); await get().fetchPersonnel(siteId); return { success: true }
   },
 
   fetchAttendance: async (siteId) => {
@@ -83,20 +77,56 @@ const useSiteStore = create((set, get) => ({
     } catch (e) { set({ jobs: [], jobStats: { total: 0, completed: 0, in_progress: 0, scheduled: 0, pending: 0 } }) }
   },
 
-  // ✅ NEW: Inventory Actions
   fetchInventory: async (siteId) => {
-    try {
-      const { data } = await siteApi.getSiteInventory(siteId)
-      set({ inventory: data || [] })
-    } catch (e) { set({ inventory: [] }) }
+    try { const { data } = await siteApi.getSiteInventory(siteId); set({ inventory: data || [] }) } catch (e) { set({ inventory: [] }) }
   },
-
   recordTransaction: async (siteId, data) => {
     const { error } = await siteApi.recordInventoryTransaction({ ...data, site_id: siteId })
-    if (error) { toast.error('Failed to record transaction: ' + error.message); return { success: false } }
-    toast.success('Inventory transaction recorded!')
-    await get().fetchInventory(siteId)
-    return { success: true }
+    if (error) { toast.error('Failed to record'); return { success: false } }
+    toast.success('Recorded!'); await get().fetchInventory(siteId); return { success: true }
+  },
+
+  // Phase 6: Inspections & Incidents
+  fetchInspections: async (siteId) => {
+    try { const { data } = await siteApi.getSiteInspections(siteId); set({ inspections: data || [] }) } catch (e) { set({ inspections: [] }) }
+  },
+  createInspection: async (siteId, data) => {
+    const { error } = await siteApi.createInspection({ ...data, site_id: siteId })
+    if (error) { toast.error('Failed to save inspection'); return { success: false } }
+    toast.success('Inspection saved!'); await get().fetchInspections(siteId); return { success: true }
+  },
+
+  fetchIncidents: async (siteId) => {
+    try { const { data } = await siteApi.getSiteIncidents(siteId); set({ incidents: data || [] }) } catch (e) { set({ incidents: [] }) }
+  },
+  createIncident: async (siteId, data) => {
+    const { error } = await siteApi.createIncident({ ...data, site_id: siteId })
+    if (error) { toast.error('Failed to save incident'); return { success: false } }
+    toast.success('Incident logged!'); await get().fetchIncidents(siteId); return { success: true }
+  },
+
+  // Phase 7: Expenses & Documents
+  fetchExpenses: async (siteId) => {
+    try { const { data } = await siteApi.getSiteExpenses(siteId); set({ expenses: data || [] }) } catch (e) { set({ expenses: [] }) }
+  },
+  createExpense: async (siteId, data) => {
+    const { error } = await siteApi.createExpense({ ...data, site_id: siteId })
+    if (error) { toast.error('Failed to save expense'); return { success: false } }
+    toast.success('Expense recorded!'); await get().fetchExpenses(siteId); return { success: true }
+  },
+
+  fetchDocuments: async (siteId) => {
+    try { const { data } = await siteApi.getSiteDocuments(siteId); set({ documents: data || [] }) } catch (e) { set({ documents: [] }) }
+  },
+  uploadDocument: async (siteId, file, docType) => {
+    const { error } = await siteApi.uploadSiteDocument(siteId, file, docType)
+    if (error) { toast.error('Upload failed'); return { success: false } }
+    toast.success('Document uploaded!'); await get().fetchDocuments(siteId); return { success: true }
+  },
+  deleteDocument: async (docId, fileUrl, siteId) => {
+    const { error } = await siteApi.deleteSiteDocument(docId, fileUrl)
+    if (error) { toast.error('Failed to delete'); return { success: false } }
+    toast.success('Document deleted'); await get().fetchDocuments(siteId); return { success: true }
   }
 }))
 
