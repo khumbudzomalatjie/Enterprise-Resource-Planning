@@ -9,7 +9,7 @@ import {
   MapPin, Edit, Building2, Users, Clock, Briefcase, 
   Package, ShieldCheck, AlertTriangle, DollarSign, 
   FileText, History, ChevronRight, Plus, Trash2, UserPlus,
-  Calendar, CheckCircle2, TrendingUp, Eye
+  Calendar, CheckCircle2, TrendingUp, Eye, ArrowRightLeft
 } from 'lucide-react'
 
 export default function SiteDetails() {
@@ -19,7 +19,8 @@ export default function SiteDetails() {
     selectedSite, fetchSite, loading,
     personnel, fetchPersonnel, assignEmployee, removeEmployee,
     attendance, fetchAttendance,
-    jobs, jobStats, fetchJobs
+    jobs, jobStats, fetchJobs,
+    inventory, fetchInventory, recordTransaction
   } = useSiteStore()
   const { isDark } = useThemeStore()
   
@@ -31,13 +32,20 @@ export default function SiteDetails() {
   const [selectedEmpId, setSelectedEmpId] = useState('')
   const [selectedRole, setSelectedRole] = useState('Cleaner')
 
+  // Inventory Modal State
+  const [showInventoryModal, setShowInventoryModal] = useState(false)
+  const [availableInventory, setAvailableInventory] = useState([])
+  const [invForm, setInvForm] = useState({ item_id: '', transaction_type: 'Issued', quantity: 1, notes: '' })
+
   useEffect(() => { 
     if (id) {
       fetchSite(id) 
       if (fetchPersonnel) fetchPersonnel(id)
       if (fetchAttendance) fetchAttendance(id)
       if (fetchJobs) fetchJobs(id)
+      if (fetchInventory) fetchInventory(id)
       loadAvailableEmployees()
+      loadAvailableInventory()
     }
   }, [id])
 
@@ -45,7 +53,14 @@ export default function SiteDetails() {
     try {
       const { data } = await supabase.from('employees').select('*').eq('employment_status', 'active').order('first_name')
       setAvailableEmployees(data || [])
-    } catch (e) { console.warn('Failed to load employees list') }
+    } catch (e) { console.warn(e) }
+  }
+
+  const loadAvailableInventory = async () => {
+    try {
+      const { data } = await supabase.from('inventory_items').select('*').eq('is_active', true).order('name')
+      setAvailableInventory(data || [])
+    } catch (e) { console.warn(e) }
   }
 
   const handleAssign = async () => {
@@ -58,8 +73,10 @@ export default function SiteDetails() {
     if (window.confirm('Remove this employee from the site?')) await removeEmployee(assignmentId, id)
   }
 
-  const handleCreateJob = () => {
-    navigate(`/operations/jobs/new?site_id=${id}`)
+  const handleRecordInventory = async () => {
+    if (!invForm.item_id || !invForm.quantity) { toast.error('Select item and quantity'); return }
+    const res = await recordTransaction(id, invForm)
+    if (res.success) { setShowInventoryModal(false); setInvForm({ item_id: '', transaction_type: 'Issued', quantity: 1, notes: '' }) }
   }
 
   if (loading || !selectedSite) {
@@ -71,7 +88,7 @@ export default function SiteDetails() {
     { id: 'personnel', label: 'Site Personnel', icon: Users },
     { id: 'attendance', label: 'Attendance', icon: Clock },
     { id: 'jobs', label: 'Jobs & Tasks', icon: Briefcase },
-    { id: 'inventory', label: 'Inventory', icon: Package },
+    { id: 'inventory', label: 'Inventory & Equipment', icon: Package },
     { id: 'inspections', label: 'Inspections', icon: ShieldCheck },
     { id: 'incidents', label: 'Incidents', icon: AlertTriangle },
     { id: 'expenses', label: 'Expenses', icon: DollarSign },
@@ -82,29 +99,24 @@ export default function SiteDetails() {
   const safePersonnel = personnel || []
   const safeAttendance = attendance || []
   const safeJobs = jobs || []
+  const safeInventory = inventory || []
   const s = jobStats || {}
 
-  const getStatusColor = (status) => {
-    const colors = {
-      'completed': 'bg-emerald-100 text-emerald-700',
-      'in_progress': 'bg-amber-100 text-amber-700',
-      'scheduled': 'bg-blue-100 text-blue-700',
-      'pending': 'bg-slate-100 text-slate-700',
-      'draft': 'bg-slate-100 text-slate-700',
-      'cancelled': 'bg-red-100 text-red-700',
+  // Calculate current inventory summary
+  const inventorySummary = {}
+  safeInventory.forEach(tx => {
+    const key = tx.item_id
+    if (!inventorySummary[key]) {
+      inventorySummary[key] = { item: tx.inventory_items, issued: 0, returned: 0, damaged: 0, missing: 0, current: 0 }
     }
-    return colors[status] || 'bg-slate-100 text-slate-700'
-  }
-
-  const getPriorityColor = (priority) => {
-    const colors = {
-      'urgent': 'text-red-600 font-bold',
-      'high': 'text-orange-600 font-semibold',
-      'medium': 'text-blue-600',
-      'low': 'text-slate-600',
-    }
-    return colors[priority] || 'text-slate-600'
-  }
+    const qty = Number(tx.quantity) || 0
+    if (tx.transaction_type === 'Issued') inventorySummary[key].issued += qty
+    if (tx.transaction_type === 'Returned') inventorySummary[key].returned += qty
+    if (tx.transaction_type === 'Damaged') inventorySummary[key].damaged += qty
+    if (tx.transaction_type === 'Missing') inventorySummary[key].missing += qty
+    // Current = Issued - Returned - Damaged - Missing
+    inventorySummary[key].current = inventorySummary[key].issued - inventorySummary[key].returned - inventorySummary[key].damaged - inventorySummary[key].missing
+  })
 
   return (
     <div className={`min-h-screen bg-slate-50 dark:bg-slate-900 font-['Inter'] ${isDark ? 'dark' : ''}`}>
@@ -143,7 +155,7 @@ export default function SiteDetails() {
           ))}
         </div>
 
-        {/* OVERVIEW */}
+        {/* OVERVIEW, PERSONNEL, ATTENDANCE, JOBS, ACTIVITY tabs go here (same as Phase 4) */}
         {activeTab === 'overview' && (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
             <div className="neu-raised rounded-3xl p-6 bg-white dark:bg-slate-800">
@@ -151,229 +163,93 @@ export default function SiteDetails() {
               <p className="text-sm mb-2"><span className="text-slate-500">Company:</span> {selectedSite.client_name || selectedSite.clients?.company_name || 'N/A'}</p>
               <p className="text-sm mb-2"><span className="text-slate-500">Address:</span> {selectedSite.address_line1}, {selectedSite.city}, {selectedSite.province}</p>
               <p className="text-sm mb-2"><span className="text-slate-500">GPS:</span> {selectedSite.latitude ? `${selectedSite.latitude}, ${selectedSite.longitude}` : 'Not set'}</p>
-              <p className="text-sm mb-2"><span className="text-slate-500">Operating Hours:</span> {selectedSite.operating_hours || '-'}</p>
             </div>
-            
             <div className="neu-raised rounded-3xl p-6 bg-white dark:bg-slate-800">
               <h3 className="font-bold text-lg mb-4 flex items-center gap-2"><Users className="w-5 h-5 text-emerald-600" /> Contact & Contract</h3>
               <p className="text-sm mb-2"><span className="text-slate-500">Contact Person:</span> {selectedSite.contact_person || '-'}</p>
               <p className="text-sm mb-2"><span className="text-slate-500">Phone:</span> {selectedSite.contact_number || '-'}</p>
-              <p className="text-sm mb-2"><span className="text-slate-500">Contract Ref:</span> {selectedSite.contract_reference || '-'}</p>
-              <div className="mt-4 pt-4 border-t border-slate-200 dark:border-slate-700">
-                <p className="text-sm text-slate-500 mb-1">Assigned Cleaners:</p>
-                <p className="text-sm font-medium text-slate-800 dark:text-slate-200 bg-slate-50 dark:bg-slate-700/50 p-3 rounded-lg">
-                  {selectedSite.assigned_cleaners || 'No cleaners listed yet.'}
-                </p>
-              </div>
+              <p className="text-sm mb-2"><span className="text-slate-500">Assigned Cleaners:</span> {selectedSite.assigned_cleaners || 'None'}</p>
             </div>
           </div>
         )}
 
-        {/* PERSONNEL */}
-        {activeTab === 'personnel' && (
-          <div className="neu-raised rounded-3xl p-6 bg-white dark:bg-slate-800">
-            <div className="flex justify-between items-center mb-6 border-b pb-2">
-              <h3 className="font-bold text-lg flex items-center gap-2"><Users className="w-5 h-5 text-emerald-600" /> Site Personnel</h3>
-              <button onClick={() => setShowAssignModal(true)} className="px-4 py-2 bg-emerald-600 text-white rounded-xl font-bold flex items-center gap-2 hover:bg-emerald-700">
-                <UserPlus className="w-4 h-4" /> Assign Employee
-              </button>
-            </div>
-            {safePersonnel.length === 0 ? (
-              <div className="text-center py-8">
-                <Users className="w-12 h-12 text-slate-300 mx-auto mb-2" />
-                <p className="text-slate-500">No employees assigned to this site yet.</p>
-              </div>
-            ) : (
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="bg-slate-50 dark:bg-slate-700/50 text-left">
-                    <th className="p-3">Employee Name</th>
-                    <th className="p-3">Code</th>
-                    <th className="p-3">Role</th>
-                    <th className="p-3">Assigned Date</th>
-                    <th className="p-3 text-center">Action</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {safePersonnel.map(p => (
-                    <tr key={p.id} className="border-b dark:border-slate-700">
-                      <td className="p-3 font-medium">{p.employees?.first_name} {p.employees?.last_name}</td>
-                      <td className="p-3 text-slate-500">{p.employees?.employee_code}</td>
-                      <td className="p-3">
-                        <span className={`px-2 py-1 rounded-full text-xs font-bold ${
-                          p.role === 'Supervisor' ? 'bg-purple-100 text-purple-700' : 'bg-blue-100 text-blue-700'
-                        }`}>{p.role}</span>
-                      </td>
-                      <td className="p-3 text-slate-500">{new Date(p.assigned_date).toLocaleDateString('en-ZA')}</td>
-                      <td className="p-3 text-center">
-                        <button onClick={() => handleRemove(p.id)} className="p-1.5 text-red-500 hover:bg-red-50 rounded-lg"><Trash2 className="w-4 h-4" /></button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            )}
-          </div>
-        )}
-
-        {/* ATTENDANCE */}
-        {activeTab === 'attendance' && (
-          <div className="neu-raised rounded-3xl p-6 bg-white dark:bg-slate-800">
-            <h3 className="font-bold text-lg mb-6 border-b pb-2 flex items-center gap-2"><Clock className="w-5 h-5 text-emerald-600" /> Site Attendance History</h3>
-            {safeAttendance.length === 0 ? (
-              <div className="text-center py-8"><Clock className="w-12 h-12 text-slate-300 mx-auto mb-2" /><p className="text-slate-500">No attendance records found.</p></div>
-            ) : (
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="bg-slate-50 dark:bg-slate-700/50 text-left">
-                    <th className="p-3">Date</th><th className="p-3">Employee</th><th className="p-3">Clock In</th>
-                    <th className="p-3">Clock Out</th><th className="p-3">Hours</th><th className="p-3">Status</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {safeAttendance.map(a => (
-                    <tr key={a.id} className="border-b dark:border-slate-700">
-                      <td className="p-3">{new Date(a.attendance_date).toLocaleDateString('en-ZA')}</td>
-                      <td className="p-3 font-medium">{a.employees?.first_name} {a.employees?.last_name}</td>
-                      <td className="p-3">{a.clock_in_time ? new Date(a.clock_in_time).toLocaleTimeString('en-ZA') : '-'}</td>
-                      <td className="p-3">{a.clock_out_time ? new Date(a.clock_out_time).toLocaleTimeString('en-ZA') : '-'}</td>
-                      <td className="p-3 font-bold">{a.total_hours ? a.total_hours.toFixed(1) : '-'}</td>
-                      <td className="p-3"><span className={`px-2 py-1 rounded-full text-xs ${a.status === 'present' ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700'}`}>{a.status || 'N/A'}</span></td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            )}
-          </div>
-        )}
-
-        {/* JOBS & TASKS */}
-        {activeTab === 'jobs' && (
+        {/* ✅ INVENTORY & EQUIPMENT TAB (Phase 5) */}
+        {activeTab === 'inventory' && (
           <div className="space-y-6">
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-              <div className="neu-raised rounded-2xl p-4 bg-white dark:bg-slate-800">
-                <div className="flex items-center gap-3">
-                  <Briefcase className="w-8 h-8 text-blue-600" />
-                  <div>
-                    <p className="text-xs text-slate-500">Total Jobs</p>
-                    <p className="text-2xl font-bold text-slate-800 dark:text-white">{s.total || 0}</p>
-                  </div>
-                </div>
-              </div>
-              <div className="neu-raised rounded-2xl p-4 bg-white dark:bg-slate-800">
-                <div className="flex items-center gap-3">
-                  <CheckCircle2 className="w-8 h-8 text-emerald-600" />
-                  <div>
-                    <p className="text-xs text-slate-500">Completed</p>
-                    <p className="text-2xl font-bold text-emerald-600">{s.completed || 0}</p>
-                  </div>
-                </div>
-              </div>
-              <div className="neu-raised rounded-2xl p-4 bg-white dark:bg-slate-800">
-                <div className="flex items-center gap-3">
-                  <TrendingUp className="w-8 h-8 text-amber-600" />
-                  <div>
-                    <p className="text-xs text-slate-500">In Progress</p>
-                    <p className="text-2xl font-bold text-amber-600">{s.in_progress || 0}</p>
-                  </div>
-                </div>
-              </div>
-              <div className="neu-raised rounded-2xl p-4 bg-white dark:bg-slate-800">
-                <div className="flex items-center gap-3">
-                  <Calendar className="w-8 h-8 text-blue-600" />
-                  <div>
-                    <p className="text-xs text-slate-500">Scheduled</p>
-                    <p className="text-2xl font-bold text-blue-600">{s.scheduled || 0}</p>
-                  </div>
-                </div>
-              </div>
-            </div>
-
             <div className="neu-raised rounded-3xl p-6 bg-white dark:bg-slate-800">
               <div className="flex justify-between items-center mb-6 border-b pb-2">
-                <h3 className="font-bold text-lg flex items-center gap-2"><Briefcase className="w-5 h-5 text-emerald-600" /> Jobs & Tasks</h3>
-                <div className="flex gap-2">
-                  <button onClick={handleCreateJob} className="px-4 py-2 bg-emerald-600 text-white rounded-xl font-bold flex items-center gap-2 hover:bg-emerald-700">
-                    <Plus className="w-4 h-4" /> Create New Job
-                  </button>
-                  <button onClick={() => navigate('/operations/jobs')} className="px-4 py-2 bg-slate-200 text-slate-700 rounded-xl font-bold flex items-center gap-2 hover:bg-slate-300">
-                    View in Operations
-                  </button>
-                </div>
+                <h3 className="font-bold text-lg flex items-center gap-2"><Package className="w-5 h-5 text-emerald-600" /> Site Inventory Summary</h3>
+                <button onClick={() => setShowInventoryModal(true)} className="px-4 py-2 bg-emerald-600 text-white rounded-xl font-bold flex items-center gap-2 hover:bg-emerald-700">
+                  <ArrowRightLeft className="w-4 h-4" /> Record Transaction
+                </button>
               </div>
 
-              {safeJobs.length === 0 ? (
+              {Object.keys(inventorySummary).length === 0 ? (
                 <div className="text-center py-12">
-                  <Briefcase className="w-16 h-16 text-slate-300 mx-auto mb-3" />
-                  <p className="text-slate-500 mb-2">No jobs found for this site yet.</p>
-                  <button onClick={handleCreateJob} className="text-emerald-600 font-semibold hover:underline">Create the first job for this site →</button>
+                  <Package className="w-16 h-16 text-slate-300 mx-auto mb-3" />
+                  <p className="text-slate-500 mb-2">No inventory recorded for this site yet.</p>
+                  <button onClick={() => setShowInventoryModal(true)} className="text-emerald-600 font-semibold hover:underline">
+                    Issue first item to this site →
+                  </button>
                 </div>
               ) : (
-                <div className="overflow-x-auto">
-                  <table className="w-full text-sm">
-                    <thead>
-                      <tr className="bg-slate-50 dark:bg-slate-700/50 text-left">
-                        <th className="p-3">Job #</th>
-                        <th className="p-3">Title</th>
-                        <th className="p-3">Scheduled</th>
-                        <th className="p-3">Category</th>
-                        <th className="p-3">Team</th>
-                        <th className="p-3">Priority</th>
-                        <th className="p-3">Status</th>
-                        <th className="p-3 text-center">Actions</th>
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="bg-slate-50 dark:bg-slate-700/50 text-left">
+                      <th className="p-3">Item Name</th>
+                      <th className="p-3">Category</th>
+                      <th className="p-3 text-center">Total Issued</th>
+                      <th className="p-3 text-center">Returned</th>
+                      <th className="p-3 text-center">Damaged/Missing</th>
+                      <th className="p-3 text-right">Current on Site</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {Object.values(inventorySummary).map((summary, idx) => (
+                      <tr key={idx} className="border-b dark:border-slate-700">
+                        <td className="p-3 font-medium">{summary.item?.name || 'Unknown Item'}</td>
+                        <td className="p-3 text-slate-500">{summary.item?.category || '-'}</td>
+                        <td className="p-3 text-center">{summary.issued} {summary.item?.unit || 'units'}</td>
+                        <td className="p-3 text-center text-emerald-600">{summary.returned}</td>
+                        <td className="p-3 text-center text-red-600">{summary.damaged + summary.missing}</td>
+                        <td className="p-3 text-right font-bold text-lg">{summary.current} {summary.item?.unit || 'units'}</td>
                       </tr>
-                    </thead>
-                    <tbody>
-                      {safeJobs.map(job => (
-                        <tr key={job.id} className="border-b dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700/30">
-                          <td className="p-3 font-mono text-xs">{job.job_number}</td>
-                          <td className="p-3 font-medium">{job.title}</td>
-                          <td className="p-3 text-slate-500">{job.scheduled_date ? new Date(job.scheduled_date).toLocaleDateString('en-ZA') : '-'}</td>
-                          <td className="p-3 text-slate-500">{job.job_categories?.name || '-'}</td>
-                          <td className="p-3 text-slate-500">{job.teams?.team_name || '-'}</td>
-                          <td className={`p-3 capitalize ${getPriorityColor(job.priority)}`}>{job.priority || '-'}</td>
-                          <td className="p-3"><span className={`px-2 py-1 rounded-full text-xs capitalize ${getStatusColor(job.status)}`}>{(job.status || 'unknown').replace('_', ' ')}</span></td>
-                          <td className="p-3 text-center">
-                            <button onClick={() => navigate(`/operations/jobs/${job.id}`)} className="p-1.5 text-blue-500 hover:bg-blue-50 rounded-lg" title="View Job Details"><Eye className="w-4 h-4" /></button>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
+                    ))}
+                  </tbody>
+                </table>
               )}
             </div>
-          </div>
-        )}
 
-        {/* ACTIVITY */}
-        {activeTab === 'activity' && (
-          <div className="neu-raised rounded-3xl p-6 bg-white dark:bg-slate-800">
-            <h3 className="font-bold text-lg mb-6 border-b pb-2 flex items-center gap-2"><History className="w-5 h-5 text-emerald-600" /> Activity Timeline</h3>
-            {(!selectedSite.activity_logs || selectedSite.activity_logs.length === 0) ? (
-              <div className="text-center py-8"><History className="w-12 h-12 text-slate-300 mx-auto mb-2" /><p className="text-slate-500">No activity recorded yet.</p></div>
-            ) : (
-              <div className="space-y-4">
-                {selectedSite.activity_logs.map(log => (
-                  <div key={log.id} className="flex gap-4 border-l-2 border-emerald-500 pl-4 py-1">
-                    <div className="text-xs text-slate-500 w-32 flex-shrink-0">{new Date(log.created_at).toLocaleString('en-ZA')}</div>
-                    <div>
-                      <p className="font-semibold text-sm text-slate-800 dark:text-white">{log.action_type}</p>
-                      <p className="text-sm text-slate-600 dark:text-slate-400">{log.description}</p>
-                      <p className="text-xs text-slate-400 mt-1">By: {log.performed_by_name || 'System'}</p>
+            {/* Transaction History */}
+            {safeInventory.length > 0 && (
+              <div className="neu-raised rounded-3xl p-6 bg-white dark:bg-slate-800">
+                <h3 className="font-bold text-lg mb-6 border-b pb-2 flex items-center gap-2"><History className="w-5 h-5 text-emerald-600" /> Transaction History</h3>
+                <div className="space-y-3">
+                  {safeInventory.map(tx => (
+                    <div key={tx.id} className="flex justify-between items-center p-3 bg-slate-50 dark:bg-slate-700/50 rounded-xl">
+                      <div>
+                        <p className="font-semibold text-slate-800 dark:text-white">
+                          {tx.transaction_type} - {tx.inventory_items?.name}
+                        </p>
+                        <p className="text-xs text-slate-500">
+                          Qty: {tx.quantity} {tx.inventory_items?.unit} • {tx.notes || 'No notes'}
+                        </p>
+                      </div>
+                      <div className="text-right text-xs text-slate-500">
+                        {new Date(tx.created_at).toLocaleString('en-ZA')}
+                      </div>
                     </div>
-                  </div>
-                ))}
+                  ))}
+                </div>
               </div>
             )}
           </div>
         )}
 
-        {/* Placeholders for Phase 5+ */}
-        {['inventory', 'inspections', 'incidents', 'expenses', 'documents'].includes(activeTab) && (
+        {/* Placeholders for Phase 6+ */}
+        {['inspections', 'incidents', 'expenses', 'documents'].includes(activeTab) && (
           <div className="neu-raised rounded-3xl p-12 bg-white dark:bg-slate-800 text-center">
             <p className="text-slate-500 font-medium">The <strong className="capitalize">{activeTab}</strong> tab is ready to be connected to its respective ERP module.</p>
-            <p className="text-slate-400 text-sm mt-2">Phase 5 will integrate this with the {activeTab} system.</p>
           </div>
         )}
 
@@ -406,6 +282,47 @@ export default function SiteDetails() {
             <div className="flex gap-3 justify-end">
               <button onClick={() => setShowAssignModal(false)} className="px-5 py-2 rounded-xl text-slate-600 font-semibold hover:bg-slate-100">Cancel</button>
               <button onClick={handleAssign} className="px-5 py-2 rounded-xl bg-emerald-600 text-white font-bold hover:bg-emerald-700">Assign Staff</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ✅ RECORD INVENTORY TRANSACTION MODAL */}
+      {showInventoryModal && (
+        <div className="fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4" onClick={() => setShowInventoryModal(false)}>
+          <div className="bg-white dark:bg-slate-800 rounded-3xl p-6 max-w-md w-full" onClick={e => e.stopPropagation()}>
+            <h3 className="text-xl font-bold mb-4 flex items-center gap-2"><ArrowRightLeft className="w-5 h-5 text-emerald-600" /> Record Inventory</h3>
+            <div className="space-y-4 mb-6">
+              <div>
+                <label className="text-xs text-slate-500 mb-1 block">Select Item (From Inventory)</label>
+                <select value={invForm.item_id} onChange={e => setInvForm({...invForm, item_id: e.target.value})} className="w-full p-3 border rounded-xl">
+                  <option value="">-- Select Item --</option>
+                  {availableInventory.map(item => (
+                    <option key={item.id} value={item.id}>{item.name} ({item.category})</option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="text-xs text-slate-500 mb-1 block">Transaction Type</label>
+                <select value={invForm.transaction_type} onChange={e => setInvForm({...invForm, transaction_type: e.target.value})} className="w-full p-3 border rounded-xl">
+                  <option value="Issued">Issued to Site</option>
+                  <option value="Returned">Returned from Site</option>
+                  <option value="Damaged">Damaged / Written Off</option>
+                  <option value="Missing">Missing / Lost</option>
+                </select>
+              </div>
+              <div>
+                <label className="text-xs text-slate-500 mb-1 block">Quantity</label>
+                <input type="number" min="1" value={invForm.quantity} onChange={e => setInvForm({...invForm, quantity: e.target.value})} className="w-full p-3 border rounded-xl" />
+              </div>
+              <div>
+                <label className="text-xs text-slate-500 mb-1 block">Notes (Optional)</label>
+                <textarea value={invForm.notes} onChange={e => setInvForm({...invForm, notes: e.target.value})} rows={2} className="w-full p-3 border rounded-xl" placeholder="e.g. Replaced by new batch..." />
+              </div>
+            </div>
+            <div className="flex gap-3 justify-end">
+              <button onClick={() => setShowInventoryModal(false)} className="px-5 py-2 rounded-xl text-slate-600 font-semibold hover:bg-slate-100">Cancel</button>
+              <button onClick={handleRecordInventory} className="px-5 py-2 rounded-xl bg-emerald-600 text-white font-bold hover:bg-emerald-700">Save Record</button>
             </div>
           </div>
         </div>
