@@ -3,6 +3,7 @@ import ProtectedRoute from '../../../components/ProtectedRoute'
 import RoleBasedRoute from '../../../components/RoleBasedRoute'
 import SalesDashboard from '../pages/SalesDashboard'
 import CreateQuotation from '../pages/CreateQuotation'
+import CreateTenderQuotation from '../pages/CreateTenderQuotation' // ✅ NEW: The 8-step wizard
 import QuotationList from '../pages/QuotationList'
 import QuotationDetail from '../pages/QuotationDetail'
 import InvoiceList from '../pages/InvoiceList'
@@ -40,7 +41,7 @@ export default function SalesRoutes() {
         </ProtectedRoute>
       } />
       
-      {/* New Quotation */}
+      {/* ✅ STANDARD CLIENT QUOTATION (Single Page) */}
       <Route path="/quotations/new" element={
         <ProtectedRoute>
           <RoleBasedRoute requiredRoles={createRoles}>
@@ -49,11 +50,27 @@ export default function SalesRoutes() {
         </ProtectedRoute>
       } />
       
-      {/* Edit Quotation - opens CreateQuotation in edit mode */}
       <Route path="/quotations/:id/edit" element={
         <ProtectedRoute>
           <RoleBasedRoute requiredRoles={createRoles}>
             <CreateQuotation />
+          </RoleBasedRoute>
+        </ProtectedRoute>
+      } />
+
+      {/* ✅ TENDER QUOTATION (8-Step Wizard) */}
+      <Route path="/quotations/tender/new" element={
+        <ProtectedRoute>
+          <RoleBasedRoute requiredRoles={createRoles}>
+            <CreateTenderQuotation />
+          </RoleBasedRoute>
+        </ProtectedRoute>
+      } />
+      
+      <Route path="/quotations/tender/:id" element={
+        <ProtectedRoute>
+          <RoleBasedRoute requiredRoles={createRoles}>
+            <CreateTenderQuotation />
           </RoleBasedRoute>
         </ProtectedRoute>
       } />
