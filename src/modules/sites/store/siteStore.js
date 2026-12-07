@@ -10,6 +10,11 @@ const useSiteStore = create((set, get) => ({
   jobs: [],
   jobStats: { total: 0, completed: 0, in_progress: 0, scheduled: 0, pending: 0 },
   inventory: [],
+  globalInventory: [],
+  inventorySites: [],
+  inventoryCategories: [],
+  inventoryTransactions: [],
+  inventoryDiagnostics: {},
   inspections: [],
   incidents: [],
   expenses: [],
@@ -80,13 +85,32 @@ const useSiteStore = create((set, get) => ({
   fetchInventory: async (siteId) => {
     try { const { data } = await siteApi.getSiteInventory(siteId); set({ inventory: data || [] }) } catch (e) { set({ inventory: [] }) }
   },
+
   recordTransaction: async (siteId, data) => {
     const { error } = await siteApi.recordInventoryTransaction({ ...data, site_id: siteId })
     if (error) { toast.error('Failed to record'); return { success: false } }
-    toast.success('Recorded!'); await get().fetchInventory(siteId); return { success: true }
+    toast.success('Recorded!')
+    await get().fetchInventory(siteId)
+    await get().fetchGlobalInventory()
+    return { success: true }
   },
 
-  // Phase 6: Inspections & Incidents
+  fetchGlobalInventory: async (filters = {}) => {
+    try {
+      const result = await siteApi.getGlobalInventory(filters)
+      set({ 
+        globalInventory: result.data || [], 
+        inventorySites: result.sites || [],
+        inventoryCategories: result.categories || [],
+        inventoryTransactions: result.transactions || [],
+        inventoryDiagnostics: result.diagnostics || {}
+      })
+    } catch (e) {
+      console.error('fetchGlobalInventory error:', e)
+      set({ globalInventory: [], inventorySites: [], inventoryCategories: [], inventoryTransactions: [], inventoryDiagnostics: {} })
+    }
+  },
+
   fetchInspections: async (siteId) => {
     try { const { data } = await siteApi.getSiteInspections(siteId); set({ inspections: data || [] }) } catch (e) { set({ inspections: [] }) }
   },
@@ -105,7 +129,6 @@ const useSiteStore = create((set, get) => ({
     toast.success('Incident logged!'); await get().fetchIncidents(siteId); return { success: true }
   },
 
-  // Phase 7: Expenses & Documents
   fetchExpenses: async (siteId) => {
     try { const { data } = await siteApi.getSiteExpenses(siteId); set({ expenses: data || [] }) } catch (e) { set({ expenses: [] }) }
   },
