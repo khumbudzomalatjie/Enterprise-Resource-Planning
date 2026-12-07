@@ -7,7 +7,8 @@ const useSiteStore = create((set, get) => ({
   selectedSite: null,
   personnel: [],
   attendance: [],
-  // ✅ FIX: Initialize with all fields so dashboard never crashes
+  jobs: [],
+  jobStats: { total: 0, completed: 0, in_progress: 0, scheduled: 0, pending: 0 },
   stats: { total: 0, active: 0, inactive: 0, pending: 0, review: 0, staff: 0 },
   loading: false,
 
@@ -26,17 +27,11 @@ const useSiteStore = create((set, get) => ({
     return data
   },
 
-  // ✅ FIX: Defensive try/catch so stats is always valid
   fetchStats: async () => {
     try {
       const stats = await siteApi.getStats()
-      if (stats) {
-        set({ stats })
-      }
-    } catch (e) {
-      console.error('fetchStats failed:', e)
-      // Keep the default zero stats already set
-    }
+      if (stats) set({ stats })
+    } catch (e) { console.error('fetchStats failed:', e) }
   },
 
   createSite: async (data) => {
@@ -56,12 +51,9 @@ const useSiteStore = create((set, get) => ({
 
   fetchPersonnel: async (siteId) => {
     try {
-      const { data, error } = await siteApi.getSitePersonnel(siteId)
+      const { data } = await siteApi.getSitePersonnel(siteId)
       set({ personnel: data || [] })
-    } catch (e) {
-      console.error('fetchPersonnel error:', e)
-      set({ personnel: [] })
-    }
+    } catch (e) { set({ personnel: [] }) }
   },
 
   assignEmployee: async (siteId, employeeId, role) => {
@@ -86,11 +78,20 @@ const useSiteStore = create((set, get) => ({
 
   fetchAttendance: async (siteId) => {
     try {
-      const { data, error } = await siteApi.getSiteAttendance(siteId)
+      const { data } = await siteApi.getSiteAttendance(siteId)
       set({ attendance: data || [] })
+    } catch (e) { set({ attendance: [] }) }
+  },
+
+  // ✅ Phase 4: Fetch Jobs
+  fetchJobs: async (siteId) => {
+    try {
+      const { data } = await siteApi.getSiteJobs(siteId)
+      const stats = await siteApi.getSiteJobStats(siteId)
+      set({ jobs: data || [], jobStats: stats })
     } catch (e) {
-      console.error('fetchAttendance error:', e)
-      set({ attendance: [] })
+      console.error('fetchJobs error:', e)
+      set({ jobs: [], jobStats: { total: 0, completed: 0, in_progress: 0, scheduled: 0, pending: 0 } })
     }
   }
 }))
