@@ -5,13 +5,13 @@ import Navbar from '../../../components/Navbar'
 import useOperationsStore from '../store/operationsStore'
 import useCRMStore from '../../crm/store/crmStore'
 import useThemeStore from '../../../store/themeStore'
-import useAuthStore from '../../../store/authStore'
+import useAuthStore from '../../../authStore'
 import { supabase } from '../../../lib/supabaseClient'
 import toast from 'react-hot-toast'
-import { Briefcase, Save, Send, Calendar, MapPin, Clock, Users, Sun, Moon, Sparkles, ArrowLeft, CheckCircle2, AlertTriangle } from 'lucide-react'
+import { Briefcase, Save, Send, Calendar, MapPin, Sun, Moon, Sparkles, CheckCircle2, AlertTriangle, RefreshCw } from 'lucide-react'
 
 export default function CreateJob() {
-  const { createJob, fetchJobCategories, jobCategories } = useOperationsStore()
+  const { createJob } = useOperationsStore()
   const { clients, fetchClients } = useCRMStore()
   const { isDark, toggleTheme } = useThemeStore()
   const { user } = useAuthStore()
@@ -20,8 +20,10 @@ export default function CreateJob() {
   const [searchParams] = useSearchParams()
   const urlSiteId = searchParams.get('site_id') || ''
   
+  // ✅ NEW: Local state — we fetch categories directly from Supabase (not the store)
+  const [jobCategories, setJobCategories] = useState([])
+  const [loadingCategories, setLoadingCategories] = useState(true)
   const [siteData, setSiteData] = useState(null)
-  const [loadingSite, setLoadingSite] = useState(false)
 
   const [jobData, setJobData] = useState({
     client_id: '',
@@ -51,11 +53,35 @@ export default function CreateJob() {
     if (urlSiteId) loadSiteData(urlSiteId)
   }, [urlSiteId])
 
-  const loadSiteData = async (siteId) => {
-    setLoadingSite(true)
+  // ✅ DIRECT QUERY - bypasses any store caching issues
+  const loadCategories = async () => {
+    setLoadingCategories(true)
     try {
       const { data, error } = await supabase
-        .from('sites').select('*').eq('id', siteId).single()
+        .from('job_categories')
+        .select('id, name, color, estimated_duration_minutes, default_cleaners_required')
+        .eq('is_active', true)
+        .order('name')
+
+      if (error) {
+        console.error('Failed to load categories:', error)
+        toast.error('Could not load services from database: ' + error.message)
+        setJobCategories([])
+      } else {
+        console.log('✅ Loaded categories:', data?.length || 0, data)
+        setJobCategories(data || [])
+      }
+    } catch (err) {
+      console.error('Category fetch crashed:', err)
+      setJobCategories([])
+    } finally {
+      setLoadingCategories(false)
+    }
+  }
+
+  const loadSiteData = async (siteId) => {
+    try {
+      const { data, error } = await supabase.from('sites').select('*').eq('id', siteId).single()
       if (error) throw error
       if (data) {
         setSiteData(data)
@@ -74,16 +100,12 @@ export default function CreateJob() {
       }
     } catch (err) {
       console.error('Failed to load site:', err)
-      toast.error('Could not load site details')
-    } finally {
-      setLoadingSite(false)
     }
   }
 
   const loadInitialData = async () => {
     await fetchClients({ status: 'active' })
-    const categoriesResult = await fetchJobCategories()
-    if (!categoriesResult.success) toast.error('Failed to load services')
+    await loadCategories() // ✅ Use local fetch, not store
   }
 
   const handleClientSelect = (clientId) => {
@@ -109,42 +131,64 @@ export default function CreateJob() {
         estimated_duration_minutes: category.estimated_duration_minutes || 120,
         cleaners_required: category.default_cleaners_required || 2,
       })
+    } else {
+      setJobData({ ...jobData, job_category_id: '' })
     }
   }
 
   const handleSubmit = async (status = 'pending') => {
-    // ✅ Validation - now requires all 3 fields
+    // Basic validation
     if (!jobData.title) { toast.error('Please enter a Job Title'); return }
     if (!jobData.client_id) { toast.error('Please select a Client'); return }
-    if (!jobData.job_category_id) {
-      toast.error('Please select a Service from the dropdown', { duration: 5000 })
-      return
-    }
     if (!jobData.site_address) { toast.error('Please enter a Site Address'); return }
+
+    // ✅ Validate the category - if it doesn't exist in the fresh list, force null
+    let validCategoryId = null
+    if (jobData.job_category_id) {
+      const exists = jobCategories.some(c => c.id === jobData.job_category_id)
+      if (exists) {
+        validCategoryId = jobData.job_category_id
+      } else {
+        console.warn('⚠️ Selected category does not exist in DB. Sending null.')
+        toast('Service category was invalid — job will save without it. You can edit it later.', {
+          icon: '⚠️',
+          duration: 5000
+        })
+      }
+    }
 
     const selectedClient = clients.find(c => c.id === jobData.client_id)
 
-    // ✅ Sanitize - convert empty strings to null for UUID fields
     const submitData = {
-      ...jobData,
+      client_id: jobData.client_id || null,
+      site_id: jobData.site_id || null,
+      job_category_id: validCategoryId, // ✅ Only send real UUID or null
+      title: jobData.title,
+      description: jobData.description || null,
+      site_address: jobData.site_address || null,
+      site_city: jobData.site_city || null,
+      site_postal_code: jobData.site_postal_code || null,
+      site_contact_name: jobData.site_contact_name || null,
+      site_contact_phone: jobData.site_contact_phone || null,
+      access_instructions: jobData.access_instructions || null,
+      scheduled_date: jobData.scheduled_date || null,
+      scheduled_start_time: jobData.scheduled_start_time || null,
+      scheduled_end_time: jobData.scheduled_end_time || null,
+      estimated_duration_minutes: Number(jobData.estimated_duration_minutes) || 120,
+      priority: jobData.priority,
+      cleaners_required: Number(jobData.cleaners_required) || 1,
+      special_instructions: jobData.special_instructions || null,
+      notes: jobData.notes || null,
+      quoted_amount: Number(jobData.quoted_amount) || 0,
       status,
       created_by: user?.id || null,
-      client_id: jobData.client_id || null,
-      job_category_id: jobData.job_category_id || null,
-      site_id: jobData.site_id || null,
       client_name: selectedClient?.company_name || null,
       client_email: selectedClient?.email || null,
       client_phone: selectedClient?.phone || null,
       client_address: selectedClient?.address_line1 || null,
-      scheduled_date: jobData.scheduled_date || null,
-      scheduled_start_time: jobData.scheduled_start_time || null,
-      scheduled_end_time: jobData.scheduled_end_time || null,
-      quoted_amount: Number(jobData.quoted_amount) || 0,
-      cleaners_required: Number(jobData.cleaners_required) || 1,
-      estimated_duration_minutes: Number(jobData.estimated_duration_minutes) || 120,
     }
 
-    console.log('Submitting job with:', submitData)
+    console.log('📤 Submitting job payload:', submitData)
 
     const result = await createJob(submitData)
     if (result.success) {
@@ -156,8 +200,6 @@ export default function CreateJob() {
     }
   }
 
-  const noCategoriesWarning = jobCategories.length === 0
-
   return (
     <div className={`min-h-screen font-['Inter'] transition-colors duration-300 ${isDark ? 'dark' : ''}`}>
       <Navbar />
@@ -165,9 +207,7 @@ export default function CreateJob() {
       <div className="fixed top-20 right-4 z-30 flex items-center gap-4">
         <div className="neu-inset px-5 py-2 rounded-full flex items-center gap-2">
           <Sparkles className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-          <span className="text-sm font-semibold tracking-wide text-emerald-800 dark:text-emerald-200 hidden sm:inline">
-            Enterprise Resource Planning
-          </span>
+          <span className="text-sm font-semibold tracking-wide text-emerald-800 dark:text-emerald-200 hidden sm:inline">Enterprise Resource Planning</span>
         </div>
         <button onClick={toggleTheme} className="neu-raised neu-btn w-12 h-12 rounded-2xl flex items-center justify-center">
           {isDark ? <Sun className="w-6 h-6 text-amber-400" /> : <Moon className="w-6 h-6 text-slate-600" />}
@@ -176,9 +216,9 @@ export default function CreateJob() {
 
       <main className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 pt-8 pb-16">
         <div className="flex items-center gap-2 mb-6 text-sm">
-          <Link to="/operations" className="text-slate-500 hover:text-emerald-600 dark:text-slate-400 dark:hover:text-emerald-400">Operations</Link>
+          <Link to="/operations" className="text-slate-500 hover:text-emerald-600">Operations</Link>
           <span className="text-slate-400">/</span>
-          <Link to="/operations/jobs" className="text-slate-500 hover:text-emerald-600 dark:text-slate-400 dark:hover:text-emerald-400">Jobs</Link>
+          <Link to="/operations/jobs" className="text-slate-500 hover:text-emerald-600">Jobs</Link>
           <span className="text-slate-400">/</span>
           <span className="text-slate-800 dark:text-white font-medium">New Job</span>
         </div>
@@ -194,37 +234,32 @@ export default function CreateJob() {
             </div>
           </div>
 
-          {/* Site Context Banner */}
           {urlSiteId && siteData && (
-            <motion.div initial={{ opacity: 0, y: -10 }} animate={{ opacity: 1, y: 0 }}
-              className="mb-6 p-4 rounded-2xl bg-emerald-50 dark:bg-emerald-900/20 border-l-4 border-emerald-500 flex items-start gap-3">
+            <div className="mb-6 p-4 rounded-2xl bg-emerald-50 dark:bg-emerald-900/20 border-l-4 border-emerald-500 flex items-start gap-3">
               <MapPin className="w-5 h-5 text-emerald-600 flex-shrink-0 mt-0.5" />
               <div className="flex-1">
                 <p className="font-bold text-emerald-800 dark:text-emerald-200 text-sm">Creating job for site: {siteData.site_name}</p>
                 <p className="text-xs text-emerald-700 dark:text-emerald-300 mt-1">{siteData.site_code} • {siteData.address_line1}, {siteData.city}</p>
               </div>
               <CheckCircle2 className="w-5 h-5 text-emerald-500 flex-shrink-0" />
-            </motion.div>
-          )}
-
-          {/* ✅ NEW: Warning if no categories exist */}
-          {noCategoriesWarning && (
-            <div className="mb-6 p-4 rounded-2xl bg-amber-50 dark:bg-amber-900/20 border-l-4 border-amber-500 flex items-start gap-3">
-              <AlertTriangle className="w-5 h-5 text-amber-600 flex-shrink-0 mt-0.5" />
-              <div className="flex-1">
-                <p className="font-bold text-amber-800 dark:text-amber-200 text-sm">No Services Found</p>
-                <p className="text-xs text-amber-700 dark:text-amber-300 mt-1">
-                  Your <code>job_categories</code> table is empty. You need to add at least one service before you can create a job.{' '}
-                  <Link to="/inventory/services" className="font-bold underline">Go to Services & Pricing →</Link>
-                </p>
-              </div>
             </div>
           )}
 
-          {loadingSite && (
-            <div className="mb-6 p-4 rounded-2xl bg-blue-50 dark:bg-blue-900/20 flex items-center gap-3">
-              <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-blue-600"></div>
-              <p className="text-sm text-blue-800 dark:text-blue-200">Loading site details...</p>
+          {/* Warning: No categories */}
+          {!loadingCategories && jobCategories.length === 0 && (
+            <div className="mb-6 p-4 rounded-2xl bg-amber-50 dark:bg-amber-900/20 border-l-4 border-amber-500 flex items-start gap-3">
+              <AlertTriangle className="w-5 h-5 text-amber-600 flex-shrink-0 mt-0.5" />
+              <div className="flex-1">
+                <p className="font-bold text-amber-800 dark:text-amber-200 text-sm">No Services in Database</p>
+                <p className="text-xs text-amber-700 dark:text-amber-300 mt-1">
+                  Your <code>job_categories</code> table is empty. Jobs can still be created (the service will be blank), but it's recommended to add services first.
+                  <br />
+                  <Link to="/inventory/services" className="font-bold underline mt-1 inline-block">Go to Services & Pricing →</Link>
+                </p>
+                <button onClick={loadCategories} className="mt-2 px-3 py-1 bg-amber-600 text-white rounded-lg text-xs font-bold flex items-center gap-1">
+                  <RefreshCw className="w-3 h-3" /> Refresh Categories
+                </button>
+              </div>
             </div>
           )}
 
@@ -250,27 +285,23 @@ export default function CreateJob() {
 
                 <div>
                   <label className="text-sm font-medium text-slate-600 dark:text-slate-400 mb-1 block">
-                    Service <span className="text-red-500">*</span>
+                    Service {loadingCategories && <span className="text-xs text-slate-400">(loading...)</span>}
                   </label>
-                  <select value={jobData.job_category_id} onChange={(e) => handleCategorySelect(e.target.value)}
-                    className="w-full p-3 neu-inset rounded-xl text-slate-700 dark:text-slate-300 bg-white/50 dark:bg-slate-800/50">
-                    <option value="">Select a service...</option>
+                  <select 
+                    value={jobData.job_category_id} 
+                    onChange={(e) => handleCategorySelect(e.target.value)}
+                    disabled={loadingCategories || jobCategories.length === 0}
+                    className="w-full p-3 neu-inset rounded-xl text-slate-700 dark:text-slate-300 bg-white/50 dark:bg-slate-800/50 disabled:opacity-50"
+                  >
+                    <option value="">
+                      {jobCategories.length === 0 ? 'No services available' : 'Select a service...'}
+                    </option>
                     {jobCategories.map(cat => (
                       <option key={cat.id} value={cat.id}>{cat.name}</option>
                     ))}
                   </select>
+                  <p className="text-xs text-slate-500 mt-1">Optional — you can leave blank and add later.</p>
                 </div>
-
-                {jobData.job_category_id && (
-                  <div className="md:col-span-2 flex flex-wrap gap-2">
-                    {jobCategories.filter(c => c.id === jobData.job_category_id).map(cat => (
-                      <span key={cat.id} className="px-3 py-1 rounded-full text-xs font-medium"
-                        style={{ backgroundColor: cat.color + '20', color: cat.color, border: '1px solid ' + cat.color + '40' }}>
-                        {cat.name}
-                      </span>
-                    ))}
-                  </div>
-                )}
 
                 <div className="md:col-span-2">
                   <label className="text-sm font-medium text-slate-600 dark:text-slate-400 mb-1 block">
@@ -297,9 +328,7 @@ export default function CreateJob() {
               </h2>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div className="md:col-span-2">
-                  <label className="text-sm font-medium text-slate-600 dark:text-slate-400 mb-1 block">
-                    Site Address <span className="text-red-500">*</span>
-                  </label>
+                  <label className="text-sm font-medium text-slate-600 dark:text-slate-400 mb-1 block">Site Address <span className="text-red-500">*</span></label>
                   <input type="text" value={jobData.site_address} onChange={(e) => setJobData({...jobData, site_address: e.target.value})}
                     placeholder="Full street address" className="w-full p-3 neu-inset rounded-xl text-slate-700 dark:text-slate-300 bg-white/50 dark:bg-slate-800/50" />
                 </div>
@@ -395,13 +424,13 @@ export default function CreateJob() {
                 <div>
                   <label className="text-sm font-medium text-slate-600 dark:text-slate-400 mb-1 block">Special Instructions</label>
                   <textarea value={jobData.special_instructions} onChange={(e) => setJobData({...jobData, special_instructions: e.target.value})}
-                    rows={3} placeholder="Special cleaning instructions, areas to focus on, chemicals to use/avoid..."
+                    rows={3} placeholder="Special cleaning instructions..."
                     className="w-full p-3 neu-inset rounded-xl text-slate-700 dark:text-slate-300 bg-white/50 dark:bg-slate-800/50" />
                 </div>
                 <div>
                   <label className="text-sm font-medium text-slate-600 dark:text-slate-400 mb-1 block">Internal Notes</label>
                   <textarea value={jobData.notes} onChange={(e) => setJobData({...jobData, notes: e.target.value})}
-                    rows={2} placeholder="Notes for team and management (not visible to client)..."
+                    rows={2} placeholder="Notes for team and management..."
                     className="w-full p-3 neu-inset rounded-xl text-slate-700 dark:text-slate-300 bg-white/50 dark:bg-slate-800/50" />
                 </div>
               </div>
@@ -410,15 +439,15 @@ export default function CreateJob() {
             {/* Action Buttons */}
             <div className="flex gap-4 justify-end">
               <button onClick={() => navigate('/operations')}
-                className="neu-raised neu-btn px-6 py-3 rounded-2xl bg-slate-500 text-white hover:bg-slate-600 transition-colors flex items-center gap-2">
+                className="neu-raised neu-btn px-6 py-3 rounded-2xl bg-slate-500 text-white hover:bg-slate-600 flex items-center gap-2">
                 Cancel
               </button>
               <button onClick={() => handleSubmit('pending')}
-                className="neu-raised neu-btn px-6 py-3 rounded-2xl bg-slate-600 text-white hover:bg-slate-700 transition-colors flex items-center gap-2">
+                className="neu-raised neu-btn px-6 py-3 rounded-2xl bg-slate-600 text-white hover:bg-slate-700 flex items-center gap-2">
                 <Save className="w-5 h-5" /> <span>Save as Draft</span>
               </button>
               <button onClick={() => handleSubmit('scheduled')}
-                className="neu-raised neu-btn px-6 py-3 rounded-2xl bg-emerald-600 text-white hover:bg-emerald-700 transition-colors flex items-center gap-2">
+                className="neu-raised neu-btn px-6 py-3 rounded-2xl bg-emerald-600 text-white hover:bg-emerald-700 flex items-center gap-2">
                 <Send className="w-5 h-5" /> <span>Create & Schedule</span>
               </button>
             </div>
