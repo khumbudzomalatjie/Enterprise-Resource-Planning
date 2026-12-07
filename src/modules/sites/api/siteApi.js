@@ -65,12 +65,10 @@ export const siteApi = {
     const { data, error } = await supabase.from('site_employee_assignments').select('*, employees(id, first_name, last_name, employee_code, phone, position)').eq('site_id', siteId).eq('status', 'Active').order('created_at', { ascending: false })
     return { data: data || [], error }
   },
-
   async assignEmployee(siteId, employeeId, role) {
     const { data, error } = await supabase.from('site_employee_assignments').insert([{ site_id: siteId, employee_id: employeeId, role }]).select().single()
     return { data, error }
   },
-
   async removeEmployee(assignmentId) {
     const { error } = await supabase.from('site_employee_assignments').update({ status: 'Removed' }).eq('id', assignmentId)
     return { error }
@@ -85,12 +83,11 @@ export const siteApi = {
     return { data: data || [], error }
   },
 
-  // ── JOBS & OPERATIONS ──
+  // ── JOBS ──
   async getSiteJobs(siteId) {
     const { data, error } = await supabase.from('jobs').select('*, teams(team_name), job_categories(name)').eq('site_id', siteId).order('scheduled_date', { ascending: false })
     return { data: data || [], error }
   },
-
   async getSiteJobStats(siteId) {
     const { data, error } = await supabase.from('jobs').select('status').eq('site_id', siteId)
     if (error || !data) return { total: 0, completed: 0, in_progress: 0, scheduled: 0, pending: 0 }
@@ -102,23 +99,83 @@ export const siteApi = {
     }
   },
 
-  // ── INVENTORY & EQUIPMENT (Phase 5) ──
+  // ── INVENTORY ──
   async getSiteInventory(siteId) {
-    const { data, error } = await supabase
-      .from('site_inventory_transactions')
-      .select('*, inventory_items(name, category, unit)')
-      .eq('site_id', siteId)
-      .order('created_at', { ascending: false })
+    const { data, error } = await supabase.from('site_inventory_transactions').select('*, inventory_items(name, category, unit)').eq('site_id', siteId).order('created_at', { ascending: false })
     return { data: data || [], error }
   },
-
   async recordInventoryTransaction(transactionData) {
     const { data: { user } } = await supabase.auth.getUser()
-    const { data, error } = await supabase
-      .from('site_inventory_transactions')
-      .insert([{ ...transactionData, recorded_by: user?.id }])
-      .select()
-      .single()
+    const { data, error } = await supabase.from('site_inventory_transactions').insert([{ ...transactionData, recorded_by: user?.id }]).select().single()
     return { data, error }
+  },
+
+  // ── INSPECTIONS (Phase 6) ──
+  async getSiteInspections(siteId) {
+    const { data, error } = await supabase.from('site_inspections').select('*').eq('site_id', siteId).order('inspection_date', { ascending: false })
+    return { data: data || [], error }
+  },
+  async createInspection(inspectionData) {
+    const { data, error } = await supabase.from('site_inspections').insert([inspectionData]).select().single()
+    return { data, error }
+  },
+
+  // ── INCIDENTS (Phase 6) ──
+  async getSiteIncidents(siteId) {
+    const { data, error } = await supabase.from('site_incidents').select('*').eq('site_id', siteId).order('incident_date', { ascending: false })
+    return { data: data || [], error }
+  },
+  async createIncident(incidentData) {
+    const { data, error } = await supabase.from('site_incidents').insert([incidentData]).select().single()
+    return { data, error }
+  },
+
+  // ── EXPENSES (Phase 7) ──
+  async getSiteExpenses(siteId) {
+    const { data, error } = await supabase.from('site_expenses').select('*').eq('site_id', siteId).order('expense_date', { ascending: false })
+    return { data: data || [], error }
+  },
+  async createExpense(expenseData) {
+    const { data, error } = await supabase.from('site_expenses').insert([expenseData]).select().single()
+    return { data, error }
+  },
+
+  // ── DOCUMENTS (Phase 7) ──
+  async getSiteDocuments(siteId) {
+    const { data, error } = await supabase.from('site_documents').select('*').eq('site_id', siteId).order('created_at', { ascending: false })
+    return { data: data || [], error }
+  },
+  async uploadSiteDocument(siteId, file, docType) {
+    try {
+      const fileExt = file.name.split('.').pop()
+      const fileName = `${siteId}/${Date.now()}-${docType.replace(/\s+/g, '_')}.${fileExt}`
+      const { error: uploadError } = await supabase.storage.from('site-documents').upload(fileName, file)
+      if (uploadError) throw uploadError
+      
+      const { data: { publicUrl } } = supabase.storage.from('site-documents').getPublicUrl(fileName)
+      const { data: { user } } = await supabase.auth.getUser()
+      
+      const { data, error } = await supabase.from('site_documents').insert([{
+        site_id: siteId, document_name: file.name, document_type: docType,
+        file_url: publicUrl, uploaded_by: user?.id
+      }]).select().single()
+      
+      return { data, error }
+    } catch (err) {
+      return { error: err }
+    }
+  },
+  async deleteSiteDocument(docId, fileUrl) {
+    try {
+      // 1. Delete from DB
+      const { error: dbError } = await supabase.from('site_documents').delete().eq('id', docId)
+      if (dbError) throw dbError
+      // 2. Delete from Storage
+      const urlParts = fileUrl.split('/site-documents/')
+      if (urlParts.length > 1) await supabase.storage.from('site-documents').remove([urlParts[1]])
+      return { error: null }
+    } catch (err) {
+      return { error: err }
+    }
   }
 }
