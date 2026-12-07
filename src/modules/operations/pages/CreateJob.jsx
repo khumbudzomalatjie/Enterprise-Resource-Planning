@@ -1,13 +1,14 @@
 import { useState, useEffect } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { motion } from 'framer-motion'
 import Navbar from '../../../components/Navbar'
 import useOperationsStore from '../store/operationsStore'
 import useCRMStore from '../../crm/store/crmStore'
 import useThemeStore from '../../../store/themeStore'
-import useAuthStore from '../../../store/authStore'
+import useAuthStore from '../../../authStore'
+import { supabase } from '../../../lib/supabaseClient'
 import toast from 'react-hot-toast'
-import { Briefcase, Save, Send, Calendar, MapPin, Clock, Users, Sun, Moon, Sparkles, ArrowLeft } from 'lucide-react'
+import { Briefcase, Save, Send, Calendar, MapPin, Clock, Users, Sun, Moon, Sparkles, ArrowLeft, CheckCircle2 } from 'lucide-react'
 
 export default function CreateJob() {
   const { createJob, fetchJobCategories, jobCategories } = useOperationsStore()
@@ -15,9 +16,17 @@ export default function CreateJob() {
   const { isDark, toggleTheme } = useThemeStore()
   const { user } = useAuthStore()
   const navigate = useNavigate()
+  
+  // ✅ NEW: Read URL params for site_id
+  const [searchParams] = useSearchParams()
+  const urlSiteId = searchParams.get('site_id') || ''
+  
+  const [siteData, setSiteData] = useState(null)
+  const [loadingSite, setLoadingSite] = useState(false)
 
   const [jobData, setJobData] = useState({
     client_id: '',
+    site_id: urlSiteId, // ✅ NEW: Capture site_id from URL
     job_category_id: '',
     title: '',
     description: '',
@@ -40,7 +49,44 @@ export default function CreateJob() {
 
   useEffect(() => {
     loadInitialData()
-  }, [])
+    if (urlSiteId) {
+      loadSiteData(urlSiteId) // ✅ NEW: Load site details
+    }
+  }, [urlSiteId])
+
+  // ✅ NEW: Fetch the site's data and auto-fill the form
+  const loadSiteData = async (siteId) => {
+    setLoadingSite(true)
+    try {
+      const { data, error } = await supabase
+        .from('sites')
+        .select('*')
+        .eq('id', siteId)
+        .single()
+
+      if (error) throw error
+      if (data) {
+        setSiteData(data)
+        setJobData(prev => ({
+          ...prev,
+          site_id: data.id,
+          site_address: data.address_line1 || prev.site_address,
+          site_city: data.city || prev.site_city,
+          site_postal_code: data.postal_code || prev.site_postal_code,
+          site_contact_name: data.contact_person || prev.site_contact_name,
+          site_contact_phone: data.contact_number || prev.site_contact_phone,
+          title: prev.title || `${data.site_name} - Cleaning Service`, // Pre-fill title
+          client_id: data.client_id || prev.client_id, // Auto-select client if linked
+        }))
+        toast.success(`Loaded site: ${data.site_name}`, { icon: '📍' })
+      }
+    } catch (err) {
+      console.error('Failed to load site:', err)
+      toast.error('Could not load site details')
+    } finally {
+      setLoadingSite(false)
+    }
+  }
 
   const loadInitialData = async () => {
     const clientsResult = await fetchClients({ status: 'active' })
@@ -60,11 +106,11 @@ export default function CreateJob() {
       setJobData({
         ...jobData,
         client_id: client.id,
-        site_address: client.address_line1 || '',
-        site_city: client.city || '',
-        site_postal_code: client.postal_code || '',
-        site_contact_name: '',
-        site_contact_phone: client.phone || '',
+        site_address: jobData.site_address || client.address_line1 || '',
+        site_city: jobData.site_city || client.city || '',
+        site_postal_code: jobData.site_postal_code || client.postal_code || '',
+        site_contact_name: jobData.site_contact_name || '',
+        site_contact_phone: jobData.site_contact_phone || client.phone || '',
       })
     }
   }
@@ -99,9 +145,14 @@ export default function CreateJob() {
       status,
       created_by: user?.id || null,
       client_name: selectedClient?.company_name || null,
+      client_email: selectedClient?.email || null,
+      client_phone: selectedClient?.phone || null,
+      client_address: selectedClient?.address_line1 || null,
       scheduled_date: jobData.scheduled_date || null,
       scheduled_start_time: jobData.scheduled_start_time || null,
       scheduled_end_time: jobData.scheduled_end_time || null,
+      // ✅ Ensure site_id is passed cleanly
+      site_id: jobData.site_id || null,
     }
 
     const result = await createJob(submitData)
@@ -112,10 +163,6 @@ export default function CreateJob() {
       console.error('Create job failed:', result.error)
       toast.error(result.error || 'Failed to create job', { duration: 8000 })
     }
-  }
-
-  const formatCategoryColor = (color) => {
-    return { backgroundColor: color + '20', color: color, borderColor: color + '40' }
   }
 
   return (
@@ -157,6 +204,33 @@ export default function CreateJob() {
               <p className="text-sm text-slate-500 dark:text-slate-400">Schedule a new cleaning or maintenance job</p>
             </div>
           </div>
+
+          {/* ✅ NEW: Site Context Banner */}
+          {urlSiteId && siteData && (
+            <motion.div
+              initial={{ opacity: 0, y: -10 }}
+              animate={{ opacity: 1, y: 0 }}
+              className="mb-6 p-4 rounded-2xl bg-emerald-50 dark:bg-emerald-900/20 border-l-4 border-emerald-500 flex items-start gap-3"
+            >
+              <MapPin className="w-5 h-5 text-emerald-600 flex-shrink-0 mt-0.5" />
+              <div className="flex-1">
+                <p className="font-bold text-emerald-800 dark:text-emerald-200 text-sm">
+                  Creating job for site: {siteData.site_name}
+                </p>
+                <p className="text-xs text-emerald-700 dark:text-emerald-300 mt-1">
+                  {siteData.site_code} • {siteData.address_line1}, {siteData.city}
+                </p>
+              </div>
+              <CheckCircle2 className="w-5 h-5 text-emerald-500 flex-shrink-0" />
+            </motion.div>
+          )}
+
+          {loadingSite && (
+            <div className="mb-6 p-4 rounded-2xl bg-blue-50 dark:bg-blue-900/20 flex items-center gap-3">
+              <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-blue-600"></div>
+              <p className="text-sm text-blue-800 dark:text-blue-200">Loading site details...</p>
+            </div>
+          )}
 
           <div className="space-y-6">
             {/* Job Details */}
@@ -204,7 +278,6 @@ export default function CreateJob() {
                   )}
                 </div>
 
-                {/* ✅ CHIP — now shows only the service name */}
                 {jobData.job_category_id && (
                   <div className="md:col-span-2 flex flex-wrap gap-2">
                     {jobCategories.filter(c => c.id === jobData.job_category_id).map(cat => (
