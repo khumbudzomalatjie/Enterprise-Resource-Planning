@@ -6,11 +6,26 @@ import useThemeStore from '../../../store/themeStore'
 import { MapPin, Plus, ArrowLeft, Building2, CheckCircle2, XCircle, Clock, ShieldAlert, Users } from 'lucide-react'
 
 export default function SiteDashboard() {
-  const { stats, fetchStats } = useSiteStore()
+  // ✅ FIX: Default to {} so stats.total never crashes
+  const { stats = {}, fetchStats } = useSiteStore()
   const { isDark } = useThemeStore()
   const navigate = useNavigate()
 
-  useEffect(() => { fetchStats() }, [])
+  useEffect(() => { 
+    if (fetchStats) fetchStats() 
+  }, [])
+
+  // ✅ FIX: Safe accessor
+  const s = stats || {}
+
+  const statCards = [
+    { label: 'Total Sites', value: s.total || 0, icon: Building2, color: 'text-blue-600' },
+    { label: 'Active', value: s.active || 0, icon: CheckCircle2, color: 'text-emerald-600' },
+    { label: 'Inactive', value: s.inactive || 0, icon: XCircle, color: 'text-slate-600' },
+    { label: 'Pending', value: s.pending || 0, icon: Clock, color: 'text-amber-600' },
+    { label: 'Under Review', value: s.review || 0, icon: ShieldAlert, color: 'text-purple-600' },
+    { label: 'Assigned Staff', value: s.staff || 0, icon: Users, color: 'text-teal-600' },
+  ]
 
   return (
     <div className={`min-h-screen bg-slate-50 dark:bg-slate-900 font-['Inter'] ${isDark ? 'dark' : ''}`}>
@@ -33,17 +48,10 @@ export default function SiteDashboard() {
         </div>
 
         <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4 mb-8">
-          {[
-            { label: 'Total Sites', value: stats.total, icon: Building2, color: 'text-blue-600' },
-            { label: 'Active', value: stats.active, icon: CheckCircle2, color: 'text-emerald-600' },
-            { label: 'Inactive', value: stats.inactive, icon: XCircle, color: 'text-slate-600' },
-            { label: 'Pending', value: stats.pending, icon: Clock, color: 'text-amber-600' },
-            { label: 'Under Review', value: stats.review, icon: ShieldAlert, color: 'text-purple-600' },
-            { label: 'Assigned Staff', value: stats.staff, icon: Users, color: 'text-teal-600' },
-          ].map((stat, i) => (
+          {statCards.map((stat, i) => (
             <div key={i} className="neu-raised rounded-2xl p-4 bg-white dark:bg-slate-800">
               <stat.icon className={`w-6 h-6 mb-2 ${stat.color}`} />
-              <p className="text-2xl font-bold text-slate-800 dark:text-white">{stat.value || 0}</p>
+              <p className="text-2xl font-bold text-slate-800 dark:text-white">{stat.value}</p>
               <p className="text-xs text-slate-500 mt-1">{stat.label}</p>
             </div>
           ))}
