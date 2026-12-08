@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import React, { useEffect, useState } from 'react'
 import { Link, useParams, useNavigate } from 'react-router-dom'
 import Navbar from '../../../components/Navbar'
 import useSiteStore from '../store/siteStore'
@@ -16,21 +16,49 @@ import {
 export default function SiteDetails() {
   const { id } = useParams()
   const navigate = useNavigate()
-  const { 
-    selectedSite, fetchSite, loading,
-    personnel, fetchPersonnel, assignEmployee, removeEmployee,
-    attendance, fetchAttendance,
-    jobs, jobStats, fetchJobs,
-    inventory, fetchInventory, recordTransaction,
-    globalInventory, inventorySites, inventoryCategories, inventoryDiagnostics, fetchGlobalInventory,
-    inspections, fetchInspections, createInspection,
-    incidents, fetchIncidents, createIncident,
-    expenses, fetchExpenses, createExpense,
-    documents, fetchDocuments, uploadDocument, deleteDocument
-  } = useSiteStore()
+  
+  // ✅ Safe store access with fallbacks
+  const store = useSiteStore()
+  const {
+    selectedSite = null,
+    fetchSite,
+    loading = false,
+    personnel = [],
+    fetchPersonnel,
+    assignEmployee,
+    removeEmployee,
+    attendance = [],
+    fetchAttendance,
+    jobs = [],
+    jobStats = {},
+    fetchJobs,
+    inventory = [],
+    fetchInventory,
+    recordTransaction,
+    globalInventory = [],
+    inventorySites = [],
+    inventoryCategories = [],
+    inventoryDiagnostics = {},
+    fetchGlobalInventory,
+    inspections = [],
+    fetchInspections,
+    createInspection,
+    incidents = [],
+    fetchIncidents,
+    createIncident,
+    expenses = [],
+    fetchExpenses,
+    createExpense,
+    documents = [],
+    fetchDocuments,
+    uploadDocument,
+    deleteDocument
+  } = store
+
   const { isDark } = useThemeStore()
   
   const [activeTab, setActiveTab] = useState('overview')
+  const [inventoryError, setInventoryError] = useState(null)
   
   // Modal States
   const [showAssignModal, setShowAssignModal] = useState(false)
@@ -62,24 +90,42 @@ export default function SiteDetails() {
 
   useEffect(() => { 
     if (id) {
-      fetchSite(id) 
-      fetchPersonnel(id)
-      fetchAttendance(id)
-      fetchJobs(id)
-      fetchInventory(id)
-      fetchGlobalInventory(invFilters)
-      fetchInspections(id)
-      fetchIncidents(id)
-      fetchExpenses(id)
-      fetchDocuments(id)
-      loadDropdowns()
+      try {
+        if (fetchSite) fetchSite(id)
+        if (fetchPersonnel) fetchPersonnel(id)
+        if (fetchAttendance) fetchAttendance(id)
+        if (fetchJobs) fetchJobs(id)
+        if (fetchInventory) fetchInventory(id)
+        if (fetchGlobalInventory) {
+          Promise.resolve(fetchGlobalInventory(invFilters)).catch(err => {
+            console.error('fetchGlobalInventory failed:', err)
+            setInventoryError(err?.message || 'Failed to load inventory')
+          })
+        } else {
+          setInventoryError('fetchGlobalInventory function is not available in the store. Please update your siteStore.js.')
+        }
+        if (fetchInspections) fetchInspections(id)
+        if (fetchIncidents) fetchIncidents(id)
+        if (fetchExpenses) fetchExpenses(id)
+        if (fetchDocuments) fetchDocuments(id)
+        loadDropdowns()
+      } catch (err) {
+        console.error('Error loading site data:', err)
+      }
     }
   }, [id])
 
-  // Re-fetch global inventory when filters change
   useEffect(() => {
     if (fetchGlobalInventory) {
-      fetchGlobalInventory(invFilters)
+      try {
+        Promise.resolve(fetchGlobalInventory(invFilters)).catch(err => {
+          console.error('fetchGlobalInventory failed:', err)
+          setInventoryError(err?.message || 'Failed to load inventory')
+        })
+      } catch (err) {
+        console.error('Filter change error:', err)
+        setInventoryError(err?.message || 'Failed to load inventory')
+      }
     }
   }, [invFilters.siteId, invFilters.category, invFilters.status, invFilters.search])
 
@@ -87,7 +133,6 @@ export default function SiteDetails() {
     try {
       const { data: emps } = await supabase.from('employees').select('*').eq('employment_status', 'active').order('first_name')
       setAvailableEmployees(emps || [])
-      // Removed .eq('is_active', true) to prevent the 0 inventory issue
       const { data: inv } = await supabase.from('inventory_items').select('*').order('name')
       setAvailableInventory(inv || [])
     } catch (e) {
@@ -100,21 +145,46 @@ export default function SiteDetails() {
   }
 
   // Handlers
-  const handleAssign = async () => { if(!empForm.employee_id) return; const r = await assignEmployee(id, empForm.employee_id, empForm.role); if(r.success) setShowAssignModal(false) }
-  const handleInventory = async () => { if(!invForm.item_id) return; const r = await recordTransaction(id, invForm); if(r.success) { setShowInventoryModal(false); fetchGlobalInventory(invFilters) } }
-  const handleInspection = async () => { const r = await createInspection(id, insForm); if(r.success) setShowInspectionModal(false) }
-  const handleIncident = async () => { const r = await createIncident(id, incForm); if(r.success) setShowIncidentModal(false) }
-  const handleExpense = async () => { const r = await createExpense(id, expForm); if(r.success) setShowExpenseModal(false) }
+  const handleAssign = async () => { 
+    if(!empForm.employee_id || !assignEmployee) return
+    const r = await assignEmployee(id, empForm.employee_id, empForm.role)
+    if(r?.success) setShowAssignModal(false) 
+  }
+  const handleInventory = async () => { 
+    if(!invForm.item_id || !recordTransaction) return
+    const r = await recordTransaction(id, invForm)
+    if(r?.success) { 
+      setShowInventoryModal(false)
+      if (fetchGlobalInventory) fetchGlobalInventory(invFilters)
+    } 
+  }
+  const handleInspection = async () => { 
+    if (!createInspection) return
+    const r = await createInspection(id, insForm)
+    if(r?.success) setShowInspectionModal(false) 
+  }
+  const handleIncident = async () => { 
+    if (!createIncident) return
+    const r = await createIncident(id, incForm)
+    if(r?.success) setShowIncidentModal(false) 
+  }
+  const handleExpense = async () => { 
+    if (!createExpense) return
+    const r = await createExpense(id, expForm)
+    if(r?.success) setShowExpenseModal(false) 
+  }
   
   const handleDocUpload = async (e, type) => {
     const file = e.target.files?.[0]
-    if (!file) return
+    if (!file || !uploadDocument) return
     setUploadingDoc(true)
     await uploadDocument(id, file, type)
     setUploadingDoc(false)
   }
 
-  if (loading || !selectedSite) return <div className="min-h-screen flex items-center justify-center"><div className="animate-spin rounded-full h-12 w-12 border-b-2 border-emerald-600"></div></div>
+  if (loading || !selectedSite) {
+    return <div className="min-h-screen flex items-center justify-center"><div className="animate-spin rounded-full h-12 w-12 border-b-2 border-emerald-600"></div></div>
+  }
 
   const tabs = [
     { id: 'overview', label: 'Overview', icon: MapPin },
@@ -130,33 +200,32 @@ export default function SiteDetails() {
   ]
 
   const s = jobStats || {}
-  const safePersonnel = personnel || []
-  const safeAttendance = attendance || []
-  const safeJobs = jobs || []
-  const safeInventory = inventory || []
-  const safeGlobalInventory = globalInventory || []
-  const safeInventorySites = inventorySites || []
-  const safeInventoryCategories = inventoryCategories || []
-  const safeInspections = inspections || []
-  const safeIncidents = incidents || []
-  const safeExpenses = expenses || []
-  const safeDocs = documents || []
+  const safePersonnel = Array.isArray(personnel) ? personnel : []
+  const safeAttendance = Array.isArray(attendance) ? attendance : []
+  const safeJobs = Array.isArray(jobs) ? jobs : []
+  const safeInventory = Array.isArray(inventory) ? inventory : []
+  const safeGlobalInventory = Array.isArray(globalInventory) ? globalInventory.filter(i => i && typeof i === 'object') : []
+  const safeInventorySites = Array.isArray(inventorySites) ? inventorySites : []
+  const safeInventoryCategories = Array.isArray(inventoryCategories) ? inventoryCategories : []
+  const safeInspections = Array.isArray(inspections) ? inspections : []
+  const safeIncidents = Array.isArray(incidents) ? incidents : []
+  const safeExpenses = Array.isArray(expenses) ? expenses : []
+  const safeDocs = Array.isArray(documents) ? documents : []
 
-  // Local Site Inventory Math (used in transaction history and old summary)
-  const inventorySummary = {}
-  safeInventory.forEach(tx => {
-    const key = tx.item_id
-    if (!inventorySummary[key]) inventorySummary[key] = { item: tx.inventory_items, current: 0, issued: 0 }
-    const qty = Number(tx.quantity) || 0
-    if (tx.transaction_type === 'Issued') { inventorySummary[key].current += qty; inventorySummary[key].issued += qty }
-    if (['Returned', 'Damaged', 'Missing'].includes(tx.transaction_type)) inventorySummary[key].current -= qty
-  })
-
-  // Global Inventory Summary Cards
-  const totalItems = safeGlobalInventory.length
-  const totalStock = safeGlobalInventory.reduce((sum, i) => sum + i.overallTotal, 0)
-  const lowStockCount = safeGlobalInventory.filter(i => i.stockStatus === 'low').length
-  const outOfStockCount = safeGlobalInventory.filter(i => i.stockStatus === 'out').length
+  // Safe summary math
+  let totalItems = 0
+  let totalStock = 0
+  let lowStockCount = 0
+  let outOfStockCount = 0
+  
+  try {
+    totalItems = safeGlobalInventory.length
+    totalStock = safeGlobalInventory.reduce((sum, i) => sum + (Number(i?.overallTotal) || 0), 0)
+    lowStockCount = safeGlobalInventory.filter(i => i?.stockStatus === 'low').length
+    outOfStockCount = safeGlobalInventory.filter(i => i?.stockStatus === 'out').length
+  } catch (err) {
+    console.error('Inventory math error:', err)
+  }
 
   return (
     <div className={`min-h-screen bg-slate-50 dark:bg-slate-900 font-['Inter'] ${isDark ? 'dark' : ''}`}>
@@ -196,7 +265,7 @@ export default function SiteDetails() {
             <div className="neu-raised rounded-3xl p-6 bg-white dark:bg-slate-800">
               <h3 className="font-bold text-lg mb-4 flex items-center gap-2"><Building2 className="w-5 h-5 text-emerald-600" /> Client & Location</h3>
               <p className="text-sm mb-2"><span className="text-slate-500">Company:</span> {selectedSite.client_name || selectedSite.clients?.company_name || 'N/A'}</p>
-              <p className="text-sm mb-2"><span className="text-slate-500">Address:</span> {selectedSite.address_line1}, {selectedSite.city}</p>
+              <p className="text-sm mb-2"><span className="text-slate-500">Address:</span> {selectedSite.address_line1 || '-'}, {selectedSite.city || '-'}</p>
               <p className="text-sm mb-2"><span className="text-slate-500">GPS:</span> {selectedSite.latitude ? `${selectedSite.latitude}, ${selectedSite.longitude}` : 'Not set'}</p>
             </div>
             <div className="neu-raised rounded-3xl p-6 bg-white dark:bg-slate-800">
@@ -238,7 +307,7 @@ export default function SiteDetails() {
                 <thead><tr className="bg-slate-50 dark:bg-slate-700/50 text-left"><th className="p-3">Date</th><th className="p-3">Employee</th><th className="p-3">In</th><th className="p-3">Out</th><th className="p-3">Hours</th></tr></thead>
                 <tbody>{safeAttendance.map(a => (
                   <tr key={a.id} className="border-b dark:border-slate-700">
-                    <td className="p-3">{new Date(a.attendance_date).toLocaleDateString('en-ZA')}</td>
+                    <td className="p-3">{a.attendance_date ? new Date(a.attendance_date).toLocaleDateString('en-ZA') : '-'}</td>
                     <td className="p-3">{a.employees?.first_name} {a.employees?.last_name}</td>
                     <td className="p-3">{a.clock_in_time ? new Date(a.clock_in_time).toLocaleTimeString('en-ZA') : '-'}</td>
                     <td className="p-3">{a.clock_out_time ? new Date(a.clock_out_time).toLocaleTimeString('en-ZA') : '-'}</td>
@@ -281,20 +350,31 @@ export default function SiteDetails() {
           </div>
         )}
 
-        {/* TAB 5: INVENTORY */}
+        {/* ✅ TAB 5: INVENTORY — GLOBAL VIEW */}
         {activeTab === 'inventory' && (
           <div className="space-y-6">
             
-            {/* Diagnostic Panel - shows what's happening if 0 items */}
-            {safeGlobalInventory.length === 0 && (
+            {/* Error Panel - shows if something broke */}
+            {inventoryError && (
+              <div className="neu-raised rounded-2xl p-4 bg-red-50 dark:bg-red-900/20 border-l-4 border-red-500">
+                <h4 className="font-bold text-red-800 dark:text-red-200 text-sm mb-1">⚠️ Inventory Error</h4>
+                <p className="text-xs text-red-700 dark:text-red-300">{inventoryError}</p>
+                <p className="text-xs text-red-600 dark:text-red-400 mt-2">
+                  If you're seeing "function not available", make sure you've updated <code>siteStore.js</code> with the new <code>fetchGlobalInventory</code> function.
+                </p>
+              </div>
+            )}
+
+            {/* Diagnostic Panel */}
+            {!inventoryError && safeGlobalInventory.length === 0 && (
               <div className="neu-raised rounded-2xl p-4 bg-blue-50 dark:bg-blue-900/20 border-l-4 border-blue-500">
                 <h4 className="font-bold text-blue-800 dark:text-blue-200 text-sm mb-2">🔍 Diagnostic Info</h4>
                 <div className="text-xs text-blue-700 dark:text-blue-300 space-y-1">
-                  <p>• Items in <code>inventory_items</code> table: <strong>{inventoryDiagnostics?.itemsCount || 0}</strong></p>
-                  <p>• Active items: <strong>{inventoryDiagnostics?.activeItemsCount || 0}</strong></p>
-                  <p>• Site transactions: <strong>{inventoryDiagnostics?.transactionsCount || 0}</strong></p>
-                  {inventoryDiagnostics?.sampleFields?.length > 0 && (
-                    <p>• Item fields available: <code>{inventoryDiagnostics.sampleFields.join(', ')}</code></p>
+                  <p>• Items in <code>inventory_items</code> table: <strong>{inventoryDiagnostics?.itemsCount ?? 0}</strong></p>
+                  <p>• Active items: <strong>{inventoryDiagnostics?.activeItemsCount ?? 0}</strong></p>
+                  <p>• Site transactions: <strong>{inventoryDiagnostics?.transactionsCount ?? 0}</strong></p>
+                  {Array.isArray(inventoryDiagnostics?.sampleFields) && inventoryDiagnostics.sampleFields.length > 0 && (
+                    <p>• Item fields: <code>{inventoryDiagnostics.sampleFields.join(', ')}</code></p>
                   )}
                   {inventoryDiagnostics?.error && (
                     <p className="text-red-600 dark:text-red-400">• Error: {inventoryDiagnostics.error}</p>
@@ -406,7 +486,7 @@ export default function SiteDetails() {
                   </p>
                   <p className="text-sm text-slate-400 mb-4 max-w-md mx-auto">
                     {(inventoryDiagnostics?.itemsCount || 0) === 0
-                      ? 'You need to add inventory items first. Click the button below to go to the Inventory module.'
+                      ? 'Add inventory items first, then they will appear here.'
                       : 'Try changing the filters above to see more items.'}
                   </p>
                   {(inventoryDiagnostics?.itemsCount || 0) === 0 && (
@@ -435,6 +515,8 @@ export default function SiteDetails() {
                     </thead>
                     <tbody>
                       {safeGlobalInventory.map(item => {
+                        if (!item || !item.itemId) return null
+                        
                         const isExpanded = expandedItems[item.itemId]
                         const statusColors = {
                           'healthy': 'bg-emerald-100 text-emerald-700',
@@ -442,7 +524,7 @@ export default function SiteDetails() {
                           'out': 'bg-red-100 text-red-700'
                         }
                         const statusLabels = { 'healthy': 'Healthy', 'low': 'Low', 'out': 'Out' }
-                        const siteEntries = Object.values(item.sites)
+                        const siteEntries = item.sites && typeof item.sites === 'object' ? Object.values(item.sites) : []
 
                         return (
                           <React.Fragment key={item.itemId}>
@@ -454,14 +536,14 @@ export default function SiteDetails() {
                                   </button>
                                 )}
                               </td>
-                              <td className="p-3 font-medium text-slate-800 dark:text-white">{item.name}</td>
-                              <td className="p-3 text-slate-500">{item.category}</td>
-                              <td className="p-3 text-right font-mono">{item.mainStock} {item.unit}</td>
-                              <td className="p-3 text-right font-mono text-blue-600">{item.totalOnSites} {item.unit}</td>
-                              <td className="p-3 text-right font-bold font-mono text-emerald-600">{item.overallTotal} {item.unit}</td>
+                              <td className="p-3 font-medium text-slate-800 dark:text-white">{item.name || 'Unknown'}</td>
+                              <td className="p-3 text-slate-500">{item.category || '-'}</td>
+                              <td className="p-3 text-right font-mono">{item.mainStock ?? 0} {item.unit || ''}</td>
+                              <td className="p-3 text-right font-mono text-blue-600">{item.totalOnSites ?? 0} {item.unit || ''}</td>
+                              <td className="p-3 text-right font-bold font-mono text-emerald-600">{item.overallTotal ?? 0} {item.unit || ''}</td>
                               <td className="p-3 text-center">
-                                <span className={`px-2 py-1 rounded-full text-xs font-bold ${statusColors[item.stockStatus]}`}>
-                                  {statusLabels[item.stockStatus]}
+                                <span className={`px-2 py-1 rounded-full text-xs font-bold ${statusColors[item.stockStatus] || 'bg-slate-100 text-slate-700'}`}>
+                                  {statusLabels[item.stockStatus] || 'N/A'}
                                 </span>
                               </td>
                               <td className="p-3 text-center text-xs text-slate-500">{siteEntries.length}</td>
@@ -487,14 +569,14 @@ export default function SiteDetails() {
                                         {siteEntries.map(siteEntry => (
                                           <tr key={siteEntry.site_id} className="border-b dark:border-slate-800">
                                             <td className="py-1.5 font-medium">
-                                              {siteEntry.site_name}
-                                              <span className="text-slate-400 ml-2">({siteEntry.site_code})</span>
+                                              {siteEntry.site_name || 'Unknown'}
+                                              <span className="text-slate-400 ml-2">({siteEntry.site_code || '-'})</span>
                                             </td>
-                                            <td className="text-right text-slate-600">{siteEntry.issued}</td>
-                                            <td className="text-right text-emerald-600">{siteEntry.returned}</td>
-                                            <td className="text-right text-red-500">{siteEntry.damaged}</td>
-                                            <td className="text-right text-orange-500">{siteEntry.missing}</td>
-                                            <td className="text-right font-bold">{Math.max(0, siteEntry.current)}</td>
+                                            <td className="text-right text-slate-600">{siteEntry.issued ?? 0}</td>
+                                            <td className="text-right text-emerald-600">{siteEntry.returned ?? 0}</td>
+                                            <td className="text-right text-red-500">{siteEntry.damaged ?? 0}</td>
+                                            <td className="text-right text-orange-500">{siteEntry.missing ?? 0}</td>
+                                            <td className="text-right font-bold">{Math.max(0, siteEntry.current ?? 0)}</td>
                                           </tr>
                                         ))}
                                       </tbody>
@@ -531,15 +613,15 @@ export default function SiteDetails() {
                     return (
                       <div key={tx.id} className="flex justify-between items-center p-3 bg-slate-50 dark:bg-slate-700/50 rounded-xl">
                         <div className="flex items-center gap-3">
-                          <span className={`px-2 py-1 rounded-full text-xs font-bold ${txColors[tx.transaction_type]}`}>
+                          <span className={`px-2 py-1 rounded-full text-xs font-bold ${txColors[tx.transaction_type] || 'bg-slate-100'}`}>
                             {tx.transaction_type}
                           </span>
                           <div>
-                            <p className="font-semibold text-sm">{tx.inventory_items?.name}</p>
+                            <p className="font-semibold text-sm">{tx.inventory_items?.name || 'Unknown'}</p>
                             <p className="text-xs text-slate-500">Qty: {tx.quantity} {tx.notes && `• ${tx.notes}`}</p>
                           </div>
                         </div>
-                        <p className="text-xs text-slate-400">{new Date(tx.created_at).toLocaleDateString('en-ZA')}</p>
+                        <p className="text-xs text-slate-400">{tx.created_at ? new Date(tx.created_at).toLocaleDateString('en-ZA') : '-'}</p>
                       </div>
                     )
                   })}
@@ -561,7 +643,7 @@ export default function SiteDetails() {
                 <thead><tr className="bg-slate-50 dark:bg-slate-700/50 text-left"><th className="p-3">Date</th><th className="p-3">Inspector</th><th className="p-3">Score</th><th className="p-3">Comments</th></tr></thead>
                 <tbody>{safeInspections.map(i => (
                   <tr key={i.id} className="border-b dark:border-slate-700">
-                    <td className="p-3">{new Date(i.inspection_date).toLocaleDateString('en-ZA')}</td>
+                    <td className="p-3">{i.inspection_date ? new Date(i.inspection_date).toLocaleDateString('en-ZA') : '-'}</td>
                     <td className="p-3">{i.inspector_name}</td>
                     <td className="p-3"><span className={`px-2 py-1 rounded-full text-xs font-bold ${i.score >= 80 ? 'bg-emerald-100 text-emerald-700' : 'bg-red-100 text-red-700'}`}>{i.score}%</span></td>
                     <td className="p-3 text-slate-500">{i.comments || '-'}</td>
@@ -584,7 +666,7 @@ export default function SiteDetails() {
                 <thead><tr className="bg-slate-50 dark:bg-slate-700/50 text-left"><th className="p-3">Date</th><th className="p-3">Type</th><th className="p-3">Severity</th><th className="p-3">Description</th></tr></thead>
                 <tbody>{safeIncidents.map(inc => (
                   <tr key={inc.id} className="border-b dark:border-slate-700">
-                    <td className="p-3">{new Date(inc.incident_date).toLocaleDateString('en-ZA')}</td>
+                    <td className="p-3">{inc.incident_date ? new Date(inc.incident_date).toLocaleDateString('en-ZA') : '-'}</td>
                     <td className="p-3">{inc.incident_type}</td>
                     <td className="p-3"><span className={`px-2 py-1 rounded-full text-xs font-bold ${inc.severity === 'Critical' || inc.severity === 'High' ? 'bg-red-100 text-red-700' : 'bg-amber-100 text-amber-700'}`}>{inc.severity}</span></td>
                     <td className="p-3 text-slate-500 truncate max-w-xs">{inc.description}</td>
@@ -607,10 +689,10 @@ export default function SiteDetails() {
                 <thead><tr className="bg-slate-50 dark:bg-slate-700/50 text-left"><th className="p-3">Date</th><th className="p-3">Category</th><th className="p-3">Supplier</th><th className="p-3 text-right">Amount</th></tr></thead>
                 <tbody>{safeExpenses.map(ex => (
                   <tr key={ex.id} className="border-b dark:border-slate-700">
-                    <td className="p-3">{new Date(ex.expense_date).toLocaleDateString('en-ZA')}</td>
+                    <td className="p-3">{ex.expense_date ? new Date(ex.expense_date).toLocaleDateString('en-ZA') : '-'}</td>
                     <td className="p-3">{ex.category}</td>
                     <td className="p-3">{ex.supplier || '-'}</td>
-                    <td className="p-3 text-right font-bold text-red-600">R {Number(ex.amount).toFixed(2)}</td>
+                    <td className="p-3 text-right font-bold text-red-600">R {Number(ex.amount || 0).toFixed(2)}</td>
                   </tr>
                 ))}</tbody>
               </table>
@@ -638,7 +720,7 @@ export default function SiteDetails() {
                       <FileText className="w-5 h-5 text-blue-500" />
                       <div>
                         <p className="font-medium text-sm">{doc.document_name}</p>
-                        <p className="text-xs text-slate-500">{doc.document_type} • {new Date(doc.created_at).toLocaleDateString('en-ZA')}</p>
+                        <p className="text-xs text-slate-500">{doc.document_type} • {doc.created_at ? new Date(doc.created_at).toLocaleDateString('en-ZA') : '-'}</p>
                       </div>
                     </div>
                     <div className="flex gap-2">
@@ -660,7 +742,7 @@ export default function SiteDetails() {
               <div className="space-y-4">
                 {selectedSite.activity_logs.map(log => (
                   <div key={log.id} className="flex gap-4 border-l-2 border-emerald-500 pl-4 py-1">
-                    <div className="text-xs text-slate-500 w-32 flex-shrink-0">{new Date(log.created_at).toLocaleString('en-ZA')}</div>
+                    <div className="text-xs text-slate-500 w-32 flex-shrink-0">{log.created_at ? new Date(log.created_at).toLocaleString('en-ZA') : '-'}</div>
                     <div>
                       <p className="font-semibold text-sm text-slate-800 dark:text-white">{log.action_type}</p>
                       <p className="text-sm text-slate-600 dark:text-slate-400">{log.description}</p>
@@ -703,7 +785,7 @@ export default function SiteDetails() {
         <div className="fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4" onClick={() => setShowInventoryModal(false)}>
           <div className="bg-white dark:bg-slate-800 rounded-3xl p-6 max-w-md w-full" onClick={e => e.stopPropagation()}>
             <h3 className="text-xl font-bold mb-4">Record Inventory</h3>
-            <p className="text-xs text-slate-500 mb-4">This will be recorded against <strong>{selectedSite.site_name}</strong>.</p>
+            <p className="text-xs text-slate-500 mb-4">Recording against <strong>{selectedSite.site_name}</strong>.</p>
             <div className="space-y-4 mb-6">
               <select value={invForm.item_id} onChange={e => setInvForm({...invForm, item_id: e.target.value})} className="w-full p-3 border rounded-xl">
                 <option value="">-- Select Item --</option>
