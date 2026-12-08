@@ -110,25 +110,72 @@ export const siteApi = {
     return { data, error }
   },
 
-  // ✅ FIXED: More robust global inventory with diagnostics
-  async getGlobalInventory(filters = {}) {
-    const diagnostics = {
-      itemsCount: 0,
-      activeItemsCount: 0,
-      transactionsCount: 0,
-      sampleFields: [],
-      error: null
-    }
+  // ✅ NEW: TRANSFERS
+  async getTransfers(siteId) {
+    const { data, error } = await supabase
+      .from('site_inventory_transfers')
+      .select('*, inventory_items(name, category, unit), from_site:from_site_id(site_name), to_site:to_site_id(site_name)')
+      .or(`from_site_id.eq.${siteId},to_site_id.eq.${siteId}`)
+      .order('created_at', { ascending: false })
+    return { data: data || [], error }
+  },
 
+  async initiateTransfer(transferData) {
+    const { data: { user } } = await supabase.auth.getUser()
+    const { data, error } = await supabase
+      .from('site_inventory_transfers')
+      .insert([{ ...transferData, initiated_by: user?.id, status: 'Pending' }])
+      .select()
+      .single()
+    return { data, error }
+  },
+
+  async receiveTransfer(transferId) {
     try {
-      // 1. Fetch ALL inventory items (NO is_active filter — we'll handle client-side)
-      const { data: allItems, error: itemsErr } = await supabase
-        .from('inventory_items')
-        .select('*')
-        .order('name')
+      const { data: { user } } = await supabase.auth.getUser()
       
+      // 1. Get transfer details
+      const { data: transfer } = await supabase.from('site_inventory_transfers').select('*').eq('id', transferId).single()
+      if (!transfer) throw new Error('Transfer not found')
+
+      // 2. Mark as received
+      const { error: updateErr } = await supabase.from('site_inventory_transfers')
+        .update({ status: 'Received', received_by: user?.id, received_at: new Date().toISOString() })
+        .eq('id', transferId)
+      if (updateErr) throw updateErr
+
+      // 3. Record transaction for OUTGOING site
+      await supabase.from('site_inventory_transactions').insert([{
+        site_id: transfer.from_site_id,
+        item_id: transfer.item_id,
+        transaction_type: 'Transferred Out',
+        quantity: transfer.quantity,
+        notes: `Transferred to ${transfer.to_site_id}`,
+        recorded_by: user?.id
+      }])
+
+      // 4. Record transaction for INCOMING site
+      await supabase.from('site_inventory_transactions').insert([{
+        site_id: transfer.to_site_id,
+        item_id: transfer.item_id,
+        transaction_type: 'Transferred In',
+        quantity: transfer.quantity,
+        notes: `Received from ${transfer.from_site_id}`,
+        recorded_by: user?.id
+      }])
+
+      return { success: true }
+    } catch (err) {
+      return { error: err }
+    }
+  },
+
+  // ✅ UPDATED: Global Inventory with Transfer Logic
+  async getGlobalInventory(filters = {}) {
+    const diagnostics = { itemsCount: 0, activeItemsCount: 0, transactionsCount: 0, sampleFields: [], error: null }
+    try {
+      const { data: allItems, error: itemsErr } = await supabase.from('inventory_items').select('*').order('name')
       if (itemsErr) {
-        console.error('❌ inventory_items query failed:', itemsErr)
         diagnostics.error = itemsErr.message
         return { data: [], sites: [], categories: [], transactions: [], diagnostics, error: itemsErr }
       }
@@ -136,157 +183,81 @@ export const siteApi = {
       const items = allItems || []
       diagnostics.itemsCount = items.length
       diagnostics.activeItemsCount = items.filter(i => i.is_active !== false).length
-      
-      if (items.length > 0) {
-        diagnostics.sampleFields = Object.keys(items[0])
-        console.log(`✅ Loaded ${items.length} inventory items`)
-        console.log('Sample item fields:', diagnostics.sampleFields)
-        console.log('Sample item:', items[0])
-      } else {
-        console.warn('⚠️ inventory_items table is EMPTY')
-      }
+      if (items.length > 0) diagnostics.sampleFields = Object.keys(items[0])
 
-      // 2. Fetch all sites
-      const { data: sites } = await supabase
-        .from('sites')
-        .select('id, site_name, site_code, status')
-        .order('site_name')
-
-      // 3. Fetch all site transactions
-      const { data: transactions } = await supabase
-        .from('site_inventory_transactions')
-        .select('*, sites(site_name, site_code)')
-        .order('created_at', { ascending: false })
-
+      const { data: sites } = await supabase.from('sites').select('id, site_name, site_code, status').order('site_name')
+      const { data: transactions } = await supabase.from('site_inventory_transactions').select('*, sites(site_name, site_code)').order('created_at', { ascending: false })
       diagnostics.transactionsCount = transactions?.length || 0
-      console.log(`✅ Loaded ${diagnostics.transactionsCount} site transactions`)
 
-      // 4. Build aggregation
       const inventoryMap = {}
-      
       items.forEach(item => {
-        // Try multiple common field names for stock quantity
-        const mainStock = Number(
-          item.quantity_available ?? 
-          item.current_stock ?? 
-          item.stock_quantity ?? 
-          item.quantity ?? 
-          0
-        )
+        const mainStock = Number(item.quantity_available ?? item.current_stock ?? item.stock_quantity ?? item.quantity ?? 0)
         const reorderLevel = Number(item.reorder_level ?? item.minimum_stock ?? 10)
-        
         inventoryMap[item.id] = {
-          item,
-          itemId: item.id,
-          name: item.name || item.item_name || item.description || 'Unknown Item',
-          category: item.category || item.item_category || 'Uncategorized',
-          unit: item.unit || item.unit_of_measure || 'units',
-          mainStock,
-          reorderLevel,
-          sites: {},
-          totalIssued: 0,
-          totalReturned: 0,
-          totalDamaged: 0,
-          totalMissing: 0,
-          totalOnSites: 0,
-          overallTotal: mainStock,
+          item, itemId: item.id, name: item.name || item.item_name || 'Unknown',
+          category: item.category || 'Uncategorized', unit: item.unit || 'units',
+          mainStock, reorderLevel, sites: {}, totalIssued: 0, totalReturned: 0,
+          totalDamaged: 0, totalMissing: 0, totalOnSites: 0, overallTotal: mainStock,
           isActive: item.is_active !== false
         }
       })
 
-      // 5. Process transactions
       ;(transactions || []).forEach(tx => {
         const entry = inventoryMap[tx.item_id]
         if (!entry) return
-        
         if (!entry.sites[tx.site_id]) {
           entry.sites[tx.site_id] = {
-            site_id: tx.site_id,
-            site_name: tx.sites?.site_name || 'Unknown Site',
-            site_code: tx.sites?.site_code || '',
-            issued: 0,
-            returned: 0,
-            damaged: 0,
-            missing: 0,
-            current: 0
+            site_id: tx.site_id, site_name: tx.sites?.site_name || 'Unknown Site',
+            site_code: tx.sites?.site_code || '', issued: 0, returned: 0, damaged: 0, missing: 0, current: 0
           }
         }
-        
         const siteEntry = entry.sites[tx.site_id]
         const qty = Number(tx.quantity) || 0
         
-        if (tx.transaction_type === 'Issued') {
+        // Handle new transfer types alongside standard types
+        if (tx.transaction_type === 'Issued' || tx.transaction_type === 'Transferred In') {
           siteEntry.issued += qty
           siteEntry.current += qty
           entry.totalIssued += qty
-        } else if (tx.transaction_type === 'Returned') {
-          siteEntry.returned += qty
+        } else if (['Returned', 'Damaged', 'Missing', 'Transferred Out'].includes(tx.transaction_type)) {
+          if (tx.transaction_type === 'Returned') siteEntry.returned += qty
+          if (tx.transaction_type === 'Damaged') siteEntry.damaged += qty
+          if (tx.transaction_type === 'Missing') siteEntry.missing += qty
           siteEntry.current -= qty
-          entry.totalReturned += qty
-        } else if (tx.transaction_type === 'Damaged') {
-          siteEntry.damaged += qty
-          siteEntry.current -= qty
-          entry.totalDamaged += qty
-        } else if (tx.transaction_type === 'Missing') {
-          siteEntry.missing += qty
-          siteEntry.current -= qty
-          entry.totalMissing += qty
+          if (tx.transaction_type === 'Returned') entry.totalReturned += qty
+          if (tx.transaction_type === 'Damaged') entry.totalDamaged += qty
+          if (tx.transaction_type === 'Missing') entry.totalMissing += qty
         }
       })
 
-      // 6. Final calculation
       const result = Object.values(inventoryMap).map(entry => {
         entry.totalOnSites = Object.values(entry.sites).reduce((s, site) => s + Math.max(0, site.current), 0)
         entry.overallTotal = entry.mainStock + entry.totalOnSites
-        
         if (entry.overallTotal === 0) entry.stockStatus = 'out'
         else if (entry.overallTotal < entry.reorderLevel) entry.stockStatus = 'low'
         else entry.stockStatus = 'healthy'
-        
         return entry
       })
 
-      // 7. Apply filters
       let filtered = result
-      
       if (filters.siteId && filters.siteId !== 'all') {
         filtered = filtered.filter(e => {
-          if (filters.siteId === 'current') {
-            return Object.keys(e.sites).length > 0
-          }
+          if (filters.siteId === 'current') return Object.keys(e.sites).length > 0
           const siteEntry = e.sites[filters.siteId]
           return siteEntry && siteEntry.current > 0
         })
       }
-      
-      if (filters.category && filters.category !== 'all') {
-        filtered = filtered.filter(e => e.category === filters.category)
-      }
-      
-      if (filters.status && filters.status !== 'all') {
-        filtered = filtered.filter(e => e.stockStatus === filters.status)
-      }
-      
+      if (filters.category && filters.category !== 'all') filtered = filtered.filter(e => e.category === filters.category)
+      if (filters.status && filters.status !== 'all') filtered = filtered.filter(e => e.stockStatus === filters.status)
       if (filters.search && filters.search.trim()) {
         const q = filters.search.toLowerCase()
-        filtered = filtered.filter(e => 
-          e.name.toLowerCase().includes(q) || 
-          e.category.toLowerCase().includes(q)
-        )
+        filtered = filtered.filter(e => e.name.toLowerCase().includes(q) || e.category.toLowerCase().includes(q))
       }
 
       const categories = [...new Set((items || []).map(i => i.category || i.item_category).filter(Boolean))].sort()
 
-      return {
-        data: filtered,
-        sites: sites || [],
-        categories,
-        transactions: transactions || [],
-        diagnostics,
-        error: null
-      }
+      return { data: filtered, sites: sites || [], categories, transactions: transactions || [], diagnostics, error: null }
     } catch (err) {
-      console.error('getGlobalInventory error:', err)
       diagnostics.error = err.message
       return { data: [], sites: [], categories: [], transactions: [], diagnostics, error: err }
     }
@@ -343,9 +314,7 @@ export const siteApi = {
       }]).select().single()
       
       return { data, error }
-    } catch (err) {
-      return { error: err }
-    }
+    } catch (err) { return { error: err } }
   },
   async deleteSiteDocument(docId, fileUrl) {
     try {
@@ -354,8 +323,6 @@ export const siteApi = {
       const urlParts = fileUrl.split('/site-documents/')
       if (urlParts.length > 1) await supabase.storage.from('site-documents').remove([urlParts[1]])
       return { error: null }
-    } catch (err) {
-      return { error: err }
-    }
+    } catch (err) { return { error: err } }
   }
 }
