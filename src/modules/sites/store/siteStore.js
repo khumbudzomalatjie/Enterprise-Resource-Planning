@@ -15,7 +15,7 @@ const useSiteStore = create((set, get) => ({
   inventoryCategories: [],
   inventoryTransactions: [],
   inventoryDiagnostics: {},
-  transfers: [], // ✅ NEW
+  transfers: [],
   inspections: [],
   incidents: [],
   expenses: [],
@@ -110,14 +110,11 @@ const useSiteStore = create((set, get) => ({
     }
   },
 
-  // ✅ NEW: TRANSFER ACTIONS
   fetchTransfers: async (siteId) => {
     try {
       const { data } = await siteApi.getTransfers(siteId)
       set({ transfers: data || [] })
-    } catch (e) {
-      set({ transfers: [] })
-    }
+    } catch (e) { set({ transfers: [] }) }
   },
 
   initiateTransfer: async (transferData) => {
@@ -135,6 +132,15 @@ const useSiteStore = create((set, get) => ({
     await get().fetchTransfers(siteId)
     await get().fetchInventory(siteId)
     await get().fetchGlobalInventory()
+    return { success: true }
+  },
+
+  // ✅ NEW: Reject Transfer
+  rejectTransfer: async (transferId, siteId) => {
+    const { error } = await siteApi.rejectTransfer(transferId)
+    if (error) { toast.error('Failed to reject transfer'); return { success: false } }
+    toast.success('Transfer rejected')
+    await get().fetchTransfers(siteId)
     return { success: true }
   },
 
