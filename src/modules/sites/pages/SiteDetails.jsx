@@ -5,7 +5,7 @@ import useSiteStore from '../store/siteStore'
 import useThemeStore from '../../../store/themeStore'
 import { supabase } from '../../../lib/supabaseClient'
 import toast from 'react-hot-toast'
-import SiteTransfersTab from '../components/SiteTransfersTab' // ✅ Import new component
+import SiteTransfersTab from '../components/SiteTransfersTab'
 import { 
   MapPin, Edit, Building2, Users, Clock, Briefcase, 
   Package, ShieldCheck, AlertTriangle, DollarSign, 
@@ -26,7 +26,7 @@ export default function SiteDetails() {
     jobs = [], jobStats = {}, fetchJobs,
     inventory = [], fetchInventory, recordTransaction,
     globalInventory = [], inventorySites = [], inventoryCategories = [], inventoryDiagnostics = {}, fetchGlobalInventory,
-    transfers = [], fetchTransfers, initiateTransfer, receiveTransfer, rejectTransfer, // ✅ Added reject
+    transfers = [], fetchTransfers,
     inspections = [], fetchInspections, createInspection,
     incidents = [], fetchIncidents, createIncident,
     expenses = [], fetchExpenses, createExpense,
@@ -41,7 +41,6 @@ export default function SiteDetails() {
   // Modal States
   const [showAssignModal, setShowAssignModal] = useState(false)
   const [showInventoryModal, setShowInventoryModal] = useState(false)
-  const [showTransferModal, setShowTransferModal] = useState(false)
   const [showInspectionModal, setShowInspectionModal] = useState(false)
   const [showIncidentModal, setShowIncidentModal] = useState(false)
   const [showExpenseModal, setShowExpenseModal] = useState(false)
@@ -54,7 +53,6 @@ export default function SiteDetails() {
   // Form States
   const [empForm, setEmpForm] = useState({ employee_id: '', role: 'Cleaner' })
   const [invForm, setInvForm] = useState({ item_id: '', transaction_type: 'Issued', quantity: 1, notes: '' })
-  const [transferForm, setTransferForm] = useState({ item_id: '', to_site_id: '', quantity: 1, notes: '' })
   const [insForm, setInsForm] = useState({ inspection_date: new Date().toISOString().split('T')[0], inspector_name: '', score: 100, comments: '' })
   const [incForm, setIncForm] = useState({ incident_date: new Date().toISOString().split('T')[0], incident_type: 'Property Damage', severity: 'Medium', description: '', reported_by: '' })
   const [expForm, setExpForm] = useState({ expense_date: new Date().toISOString().split('T')[0], category: 'Materials', amount: 0, supplier: '', description: '' })
@@ -72,10 +70,7 @@ export default function SiteDetails() {
         if (fetchJobs) fetchJobs(id)
         if (fetchInventory) fetchInventory(id)
         if (fetchGlobalInventory) {
-          Promise.resolve(fetchGlobalInventory(invFilters)).catch(err => {
-            console.error('fetchGlobalInventory failed:', err)
-            setInventoryError(err?.message || 'Failed to load inventory')
-          })
+          Promise.resolve(fetchGlobalInventory(invFilters)).catch(err => setInventoryError(err?.message))
         }
         if (fetchTransfers) fetchTransfers(id)
         if (fetchInspections) fetchInspections(id)
@@ -83,17 +78,13 @@ export default function SiteDetails() {
         if (fetchExpenses) fetchExpenses(id)
         if (fetchDocuments) fetchDocuments(id)
         loadDropdowns()
-      } catch (err) {
-        console.error('Error loading site data:', err)
-      }
+      } catch (err) { console.error(err) }
     }
   }, [id])
 
   useEffect(() => {
     if (fetchGlobalInventory) {
-      Promise.resolve(fetchGlobalInventory(invFilters)).catch(err => {
-        setInventoryError(err?.message || 'Failed to load inventory')
-      })
+      Promise.resolve(fetchGlobalInventory(invFilters)).catch(err => setInventoryError(err?.message))
     }
   }, [invFilters.siteId, invFilters.category, invFilters.status, invFilters.search])
 
@@ -103,9 +94,7 @@ export default function SiteDetails() {
       setAvailableEmployees(emps || [])
       const { data: inv } = await supabase.from('inventory_items').select('*').order('name')
       setAvailableInventory(inv || [])
-    } catch (e) {
-      console.warn('Failed to load dropdowns:', e)
-    }
+    } catch (e) { console.warn(e) }
   }
 
   const toggleItemExpand = (itemId) => {
@@ -114,43 +103,34 @@ export default function SiteDetails() {
 
   // Handlers
   const handleAssign = async () => { 
-    if(!empForm.employee_id || !assignEmployee) return
+    if(!empForm.employee_id) return
     const r = await assignEmployee(id, empForm.employee_id, empForm.role)
     if(r?.success) setShowAssignModal(false) 
   }
   const handleInventory = async () => { 
-    if(!invForm.item_id || !recordTransaction) return
+    if(!invForm.item_id) return
     const r = await recordTransaction(id, invForm)
     if(r?.success) { 
       setShowInventoryModal(false)
-      if (fetchGlobalInventory) fetchGlobalInventory(invFilters)
+      fetchGlobalInventory(invFilters)
     } 
   }
-  const handleTransfer = async () => { 
-    if(!transferForm.item_id || !transferForm.to_site_id || !transferForm.quantity) { toast.error('Please fill all fields'); return }
-    const r = await initiateTransfer({ ...transferForm, from_site_id: id })
-    if(r?.success) { setShowTransferModal(false); setTransferForm({ item_id: '', to_site_id: '', quantity: 1, notes: '' }) }
-  }
-  
   const handleInspection = async () => { 
-    if (!createInspection) return
     const r = await createInspection(id, insForm)
     if(r?.success) setShowInspectionModal(false) 
   }
   const handleIncident = async () => { 
-    if (!createIncident) return
     const r = await createIncident(id, incForm)
     if(r?.success) setShowIncidentModal(false) 
   }
   const handleExpense = async () => { 
-    if (!createExpense) return
     const r = await createExpense(id, expForm)
     if(r?.success) setShowExpenseModal(false) 
   }
   
   const handleDocUpload = async (e, type) => {
     const file = e.target.files?.[0]
-    if (!file || !uploadDocument) return
+    if (!file) return
     setUploadingDoc(true)
     await uploadDocument(id, file, type)
     setUploadingDoc(false)
@@ -165,8 +145,8 @@ export default function SiteDetails() {
     { id: 'personnel', label: 'Site Personnel', icon: Users },
     { id: 'attendance', label: 'Attendance', icon: Clock },
     { id: 'jobs', label: 'Jobs & Tasks', icon: Briefcase },
-    { id: 'inventory', label: 'Inventory & Equipment', icon: Package },
-    { id: 'transfers', label: 'Transfers', icon: Truck }, // ✅ New Tab
+    { id: 'inventory', label: 'Inventory', icon: Package },
+    { id: 'transfers', label: 'Transfers', icon: Truck },
     { id: 'inspections', label: 'Inspections', icon: ShieldCheck },
     { id: 'incidents', label: 'Incidents', icon: AlertTriangle },
     { id: 'expenses', label: 'Expenses', icon: DollarSign },
@@ -180,7 +160,7 @@ export default function SiteDetails() {
   const safeJobs = Array.isArray(jobs) ? jobs : []
   const safeInventory = Array.isArray(inventory) ? inventory : []
   const safeGlobalInventory = Array.isArray(globalInventory) ? globalInventory.filter(i => i && typeof i === 'object') : []
-  const safeInventorySites = Array.isArray(inventorySites) ? inventorySites.filter(site => site.id !== id) : []
+  const safeInventorySites = Array.isArray(inventorySites) ? inventorySites : []
   const safeInventoryCategories = Array.isArray(inventoryCategories) ? inventoryCategories : []
   const safeTransfers = Array.isArray(transfers) ? transfers : []
   const safeInspections = Array.isArray(inspections) ? inspections : []
@@ -319,30 +299,16 @@ export default function SiteDetails() {
         {activeTab === 'inventory' && (
           <div className="space-y-6">
             {incomingTransfers.length > 0 && (
-              <div className="neu-raised rounded-3xl p-6 bg-amber-50 dark:bg-amber-900/20 border-l-4 border-amber-500">
-                <h3 className="font-bold text-lg text-amber-800 dark:text-amber-200 mb-4 flex items-center gap-2">
-                  <Truck className="w-5 h-5" /> Incoming Transfers Awaiting Receipt ({incomingTransfers.length})
-                </h3>
-                <div className="space-y-2">
-                  {incomingTransfers.map(t => (
-                    <div key={t.id} className="flex justify-between items-center p-3 bg-white dark:bg-slate-800 rounded-xl shadow-sm">
-                      <div>
-                        <p className="font-semibold text-sm text-slate-800 dark:text-white">
-                          {t.quantity} {t.inventory_items?.unit} of {t.inventory_items?.name}
-                        </p>
-                        <p className="text-xs text-slate-500">From: {t.from_site?.site_name || 'Unknown Site'} • {t.notes}</p>
-                      </div>
-                      <div className="flex gap-2">
-                        <button onClick={() => receiveTransfer(t.id, id)} className="px-3 py-1.5 bg-emerald-600 text-white rounded-lg font-bold text-xs hover:bg-emerald-700 flex items-center gap-1">
-                          <CheckCircle2 className="w-3.5 h-3.5" /> Receive
-                        </button>
-                        <button onClick={() => rejectTransfer(t.id, id)} className="px-3 py-1.5 bg-red-600 text-white rounded-lg font-bold text-xs hover:bg-red-700 flex items-center gap-1">
-                          <XCircle className="w-3.5 h-3.5" /> Reject
-                        </button>
-                      </div>
-                    </div>
-                  ))}
+              <div className="neu-raised rounded-3xl p-6 bg-amber-50 dark:bg-amber-900/20 border-l-4 border-amber-500 flex justify-between items-center flex-wrap gap-4">
+                <div>
+                  <h3 className="font-bold text-lg text-amber-800 dark:text-amber-200 flex items-center gap-2">
+                    <Truck className="w-5 h-5" /> You have {incomingTransfers.length} incoming transfer(s)
+                  </h3>
+                  <p className="text-sm text-amber-700 dark:text-amber-300 mt-1">Go to the Receive page to accept or reject them.</p>
                 </div>
+                <button onClick={() => navigate(`/sites/${id}/receive`)} className="px-6 py-3 bg-amber-600 text-white rounded-xl font-bold hover:bg-amber-700 shadow-md">
+                  Go to Receive Page →
+                </button>
               </div>
             )}
 
@@ -371,17 +337,6 @@ export default function SiteDetails() {
               <div className="neu-raised rounded-2xl p-4 bg-red-50 dark:bg-red-900/20 border-l-4 border-red-500">
                 <h4 className="font-bold text-red-800 dark:text-red-200 text-sm mb-1">⚠️ Inventory Error</h4>
                 <p className="text-xs text-red-700 dark:text-red-300">{inventoryError}</p>
-              </div>
-            )}
-
-            {!inventoryError && safeGlobalInventory.length === 0 && (
-              <div className="neu-raised rounded-2xl p-4 bg-blue-50 dark:bg-blue-900/20 border-l-4 border-blue-500">
-                <h4 className="font-bold text-blue-800 dark:text-blue-200 text-sm mb-2">🔍 Diagnostic Info</h4>
-                <div className="text-xs text-blue-700 dark:text-blue-300 space-y-1">
-                  <p>• Items in <code>inventory_items</code> table: <strong>{inventoryDiagnostics?.itemsCount ?? 0}</strong></p>
-                  <p>• Active items: <strong>{inventoryDiagnostics?.activeItemsCount ?? 0}</strong></p>
-                  <p>• Site transactions: <strong>{inventoryDiagnostics?.transactionsCount ?? 0}</strong></p>
-                </div>
               </div>
             )}
 
@@ -445,7 +400,7 @@ export default function SiteDetails() {
               <div className="flex justify-between items-center mb-6 border-b pb-2 flex-wrap gap-2">
                 <h3 className="font-bold text-lg flex items-center gap-2"><Package className="w-5 h-5 text-emerald-600" /> Inventory ({safeGlobalInventory.length} items)</h3>
                 <div className="flex gap-2">
-                  <button onClick={() => setShowTransferModal(true)} className="px-4 py-2 bg-blue-600 text-white rounded-xl font-bold flex items-center gap-2 hover:bg-blue-700"><Truck className="w-4 h-4" /> Transfer Stock</button>
+                  <button onClick={() => navigate(`/sites/${id}/transfer`)} className="px-4 py-2 bg-blue-600 text-white rounded-xl font-bold flex items-center gap-2 hover:bg-blue-700"><Truck className="w-4 h-4" /> Transfer Stock</button>
                   <button onClick={() => setShowInventoryModal(true)} className="px-4 py-2 bg-emerald-600 text-white rounded-xl font-bold flex items-center gap-2 hover:bg-emerald-700"><ArrowRightLeft className="w-4 h-4" /> Record Transaction</button>
                 </div>
               </div>
@@ -569,15 +524,12 @@ export default function SiteDetails() {
 
       </main>
 
-      {/* --- ALL MODALS --- */}
+      {/* --- MODALS --- */}
       {showAssignModal && (
         <div className="fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4" onClick={() => setShowAssignModal(false)}><div className="bg-white dark:bg-slate-800 rounded-3xl p-6 max-w-md w-full" onClick={e => e.stopPropagation()}><h3 className="text-xl font-bold mb-4">Assign Employee</h3><div className="space-y-4 mb-6"><select value={empForm.employee_id} onChange={e => setEmpForm({...empForm, employee_id: e.target.value})} className="w-full p-3 border rounded-xl"><option value="">-- Select Employee --</option>{availableEmployees.map(emp => <option key={emp.id} value={emp.id}>{emp.first_name} {emp.last_name}</option>)}</select><select value={empForm.role} onChange={e => setEmpForm({...empForm, role: e.target.value})} className="w-full p-3 border rounded-xl"><option value="Cleaner">Cleaner</option><option value="Supervisor">Supervisor</option></select></div><div className="flex gap-3 justify-end"><button onClick={() => setShowAssignModal(false)} className="px-5 py-2 rounded-xl text-slate-600">Cancel</button><button onClick={handleAssign} className="px-5 py-2 rounded-xl bg-emerald-600 text-white font-bold">Assign</button></div></div></div>
       )}
       {showInventoryModal && (
         <div className="fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4" onClick={() => setShowInventoryModal(false)}><div className="bg-white dark:bg-slate-800 rounded-3xl p-6 max-w-md w-full" onClick={e => e.stopPropagation()}><h3 className="text-xl font-bold mb-4">Record Inventory</h3><p className="text-xs text-slate-500 mb-4">Recording against <strong>{selectedSite.site_name}</strong>.</p><div className="space-y-4 mb-6"><select value={invForm.item_id} onChange={e => setInvForm({...invForm, item_id: e.target.value})} className="w-full p-3 border rounded-xl"><option value="">-- Select Item --</option>{availableInventory.map(item => <option key={item.id} value={item.id}>{item.name} ({item.category})</option>)}</select><select value={invForm.transaction_type} onChange={e => setInvForm({...invForm, transaction_type: e.target.value})} className="w-full p-3 border rounded-xl"><option value="Issued">Issued to Site</option><option value="Returned">Returned from Site</option><option value="Damaged">Damaged</option><option value="Missing">Missing</option></select><input type="number" min="1" value={invForm.quantity} onChange={e => setInvForm({...invForm, quantity: e.target.value})} placeholder="Qty" className="w-full p-3 border rounded-xl" /><textarea value={invForm.notes} onChange={e => setInvForm({...invForm, notes: e.target.value})} placeholder="Notes..." className="w-full p-3 border rounded-xl" rows={2} /></div><div className="flex gap-3 justify-end"><button onClick={() => setShowInventoryModal(false)} className="px-5 py-2 rounded-xl text-slate-600">Cancel</button><button onClick={handleInventory} className="px-5 py-2 rounded-xl bg-emerald-600 text-white font-bold">Save</button></div></div></div>
-      )}
-      {showTransferModal && (
-        <div className="fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4" onClick={() => setShowTransferModal(false)}><div className="bg-white dark:bg-slate-800 rounded-3xl p-6 max-w-md w-full" onClick={e => e.stopPropagation()}><h3 className="text-xl font-bold mb-4 flex items-center gap-2"><Truck className="w-5 h-5 text-emerald-600" /> Transfer Stock to Another Site</h3><p className="text-xs text-slate-500 mb-4">From <strong>{selectedSite.site_name}</strong>.</p><div className="space-y-4 mb-6"><div><label className="text-xs text-slate-500 mb-1 block">Item to Transfer</label><select value={transferForm.item_id} onChange={e => setTransferForm({...transferForm, item_id: e.target.value})} className="w-full p-3 border rounded-xl"><option value="">-- Select Item --</option>{availableInventory.map(item => <option key={item.id} value={item.id}>{item.name} ({item.category})</option>)}</select></div><div><label className="text-xs text-slate-500 mb-1 block">Destination Site</label><select value={transferForm.to_site_id} onChange={e => setTransferForm({...transferForm, to_site_id: e.target.value})} className="w-full p-3 border rounded-xl"><option value="">-- Select Destination --</option>{safeInventorySites.map(site => <option key={site.id} value={site.id}>{site.site_name} ({site.site_code})</option>)}</select></div><div><label className="text-xs text-slate-500 mb-1 block">Quantity</label><input type="number" min="1" value={transferForm.quantity} onChange={e => setTransferForm({...transferForm, quantity: e.target.value})} className="w-full p-3 border rounded-xl" /></div><div><label className="text-xs text-slate-500 mb-1 block">Notes</label><textarea value={transferForm.notes} onChange={e => setTransferForm({...transferForm, notes: e.target.value})} placeholder="Optional..." className="w-full p-3 border rounded-xl" rows={2} /></div></div><div className="flex gap-3 justify-end"><button onClick={() => setShowTransferModal(false)} className="px-5 py-2 rounded-xl text-slate-600">Cancel</button><button onClick={handleTransfer} className="px-5 py-2 rounded-xl bg-blue-600 text-white font-bold">Initiate Transfer</button></div></div></div>
       )}
       {showInspectionModal && (
         <div className="fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4" onClick={() => setShowInspectionModal(false)}><div className="bg-white dark:bg-slate-800 rounded-3xl p-6 max-w-md w-full" onClick={e => e.stopPropagation()}><h3 className="text-xl font-bold mb-4">New Inspection</h3><div className="space-y-4 mb-6"><input type="date" value={insForm.inspection_date} onChange={e => setInsForm({...insForm, inspection_date: e.target.value})} className="w-full p-3 border rounded-xl" /><input value={insForm.inspector_name} onChange={e => setInsForm({...insForm, inspector_name: e.target.value})} placeholder="Inspector Name" className="w-full p-3 border rounded-xl" /><input type="number" value={insForm.score} onChange={e => setInsForm({...insForm, score: e.target.value})} placeholder="Score (0-100)" className="w-full p-3 border rounded-xl" /><textarea value={insForm.comments} onChange={e => setInsForm({...insForm, comments: e.target.value})} placeholder="Comments..." className="w-full p-3 border rounded-xl" rows={2} /></div><div className="flex gap-3 justify-end"><button onClick={() => setShowInspectionModal(false)} className="px-5 py-2 rounded-xl text-slate-600">Cancel</button><button onClick={handleInspection} className="px-5 py-2 rounded-xl bg-emerald-600 text-white font-bold">Save</button></div></div></div>
