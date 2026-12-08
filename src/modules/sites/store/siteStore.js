@@ -15,6 +15,7 @@ const useSiteStore = create((set, get) => ({
   inventoryCategories: [],
   inventoryTransactions: [],
   inventoryDiagnostics: {},
+  transfers: [], // ✅ NEW
   inspections: [],
   incidents: [],
   expenses: [],
@@ -85,7 +86,6 @@ const useSiteStore = create((set, get) => ({
   fetchInventory: async (siteId) => {
     try { const { data } = await siteApi.getSiteInventory(siteId); set({ inventory: data || [] }) } catch (e) { set({ inventory: [] }) }
   },
-
   recordTransaction: async (siteId, data) => {
     const { error } = await siteApi.recordInventoryTransaction({ ...data, site_id: siteId })
     if (error) { toast.error('Failed to record'); return { success: false } }
@@ -106,9 +106,36 @@ const useSiteStore = create((set, get) => ({
         inventoryDiagnostics: result.diagnostics || {}
       })
     } catch (e) {
-      console.error('fetchGlobalInventory error:', e)
       set({ globalInventory: [], inventorySites: [], inventoryCategories: [], inventoryTransactions: [], inventoryDiagnostics: {} })
     }
+  },
+
+  // ✅ NEW: TRANSFER ACTIONS
+  fetchTransfers: async (siteId) => {
+    try {
+      const { data } = await siteApi.getTransfers(siteId)
+      set({ transfers: data || [] })
+    } catch (e) {
+      set({ transfers: [] })
+    }
+  },
+
+  initiateTransfer: async (transferData) => {
+    const { error } = await siteApi.initiateTransfer(transferData)
+    if (error) { toast.error('Failed to initiate transfer'); return { success: false } }
+    toast.success('Transfer initiated! Awaiting receipt at destination.')
+    await get().fetchTransfers(transferData.from_site_id)
+    return { success: true }
+  },
+
+  receiveTransfer: async (transferId, siteId) => {
+    const { error } = await siteApi.receiveTransfer(transferId)
+    if (error) { toast.error('Failed to receive transfer'); return { success: false } }
+    toast.success('Transfer received!')
+    await get().fetchTransfers(siteId)
+    await get().fetchInventory(siteId)
+    await get().fetchGlobalInventory()
+    return { success: true }
   },
 
   fetchInspections: async (siteId) => {
