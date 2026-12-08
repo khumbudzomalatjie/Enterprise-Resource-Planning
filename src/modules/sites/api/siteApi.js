@@ -110,7 +110,7 @@ export const siteApi = {
     return { data, error }
   },
 
-  // ✅ NEW: TRANSFERS
+  // ── TRANSFERS ──
   async getTransfers(siteId) {
     const { data, error } = await supabase
       .from('site_inventory_transfers')
@@ -133,44 +133,43 @@ export const siteApi = {
   async receiveTransfer(transferId) {
     try {
       const { data: { user } } = await supabase.auth.getUser()
-      
-      // 1. Get transfer details
       const { data: transfer } = await supabase.from('site_inventory_transfers').select('*').eq('id', transferId).single()
       if (!transfer) throw new Error('Transfer not found')
 
-      // 2. Mark as received
       const { error: updateErr } = await supabase.from('site_inventory_transfers')
         .update({ status: 'Received', received_by: user?.id, received_at: new Date().toISOString() })
         .eq('id', transferId)
       if (updateErr) throw updateErr
 
-      // 3. Record transaction for OUTGOING site
       await supabase.from('site_inventory_transactions').insert([{
-        site_id: transfer.from_site_id,
-        item_id: transfer.item_id,
-        transaction_type: 'Transferred Out',
-        quantity: transfer.quantity,
-        notes: `Transferred to ${transfer.to_site_id}`,
-        recorded_by: user?.id
+        site_id: transfer.from_site_id, item_id: transfer.item_id,
+        transaction_type: 'Transferred Out', quantity: transfer.quantity,
+        notes: `Transferred to ${transfer.to_site_id}`, recorded_by: user?.id
       }])
 
-      // 4. Record transaction for INCOMING site
       await supabase.from('site_inventory_transactions').insert([{
-        site_id: transfer.to_site_id,
-        item_id: transfer.item_id,
-        transaction_type: 'Transferred In',
-        quantity: transfer.quantity,
-        notes: `Received from ${transfer.from_site_id}`,
-        recorded_by: user?.id
+        site_id: transfer.to_site_id, item_id: transfer.item_id,
+        transaction_type: 'Transferred In', quantity: transfer.quantity,
+        notes: `Received from ${transfer.from_site_id}`, recorded_by: user?.id
       }])
 
       return { success: true }
-    } catch (err) {
-      return { error: err }
-    }
+    } catch (err) { return { error: err } }
   },
 
-  // ✅ UPDATED: Global Inventory with Transfer Logic
+  // ✅ NEW: Reject Transfer
+  async rejectTransfer(transferId) {
+    try {
+      const { data: { user } } = await supabase.auth.getUser()
+      const { error } = await supabase.from('site_inventory_transfers')
+        .update({ status: 'Rejected', received_by: user?.id, received_at: new Date().toISOString() })
+        .eq('id', transferId)
+      if (error) throw error
+      return { success: true }
+    } catch (err) { return { error: err } }
+  },
+
+  // ✅ UPDATED: Global Inventory
   async getGlobalInventory(filters = {}) {
     const diagnostics = { itemsCount: 0, activeItemsCount: 0, transactionsCount: 0, sampleFields: [], error: null }
     try {
@@ -214,7 +213,6 @@ export const siteApi = {
         const siteEntry = entry.sites[tx.site_id]
         const qty = Number(tx.quantity) || 0
         
-        // Handle new transfer types alongside standard types
         if (tx.transaction_type === 'Issued' || tx.transaction_type === 'Transferred In') {
           siteEntry.issued += qty
           siteEntry.current += qty
