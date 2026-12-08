@@ -10,49 +10,26 @@ import {
   Package, ShieldCheck, AlertTriangle, DollarSign, 
   FileText, History, ChevronRight, ChevronDown, ChevronUp, 
   Plus, Trash2, UserPlus, Calendar, CheckCircle2, TrendingUp, 
-  Eye, ArrowRightLeft, Upload, Download, Search, Filter, Warehouse
+  Eye, ArrowRightLeft, Upload, Download, Search, Filter, Warehouse, Truck
 } from 'lucide-react'
 
 export default function SiteDetails() {
   const { id } = useParams()
   const navigate = useNavigate()
   
-  // ✅ Safe store access with fallbacks
   const store = useSiteStore()
   const {
-    selectedSite = null,
-    fetchSite,
-    loading = false,
-    personnel = [],
-    fetchPersonnel,
-    assignEmployee,
-    removeEmployee,
-    attendance = [],
-    fetchAttendance,
-    jobs = [],
-    jobStats = {},
-    fetchJobs,
-    inventory = [],
-    fetchInventory,
-    recordTransaction,
-    globalInventory = [],
-    inventorySites = [],
-    inventoryCategories = [],
-    inventoryDiagnostics = {},
-    fetchGlobalInventory,
-    inspections = [],
-    fetchInspections,
-    createInspection,
-    incidents = [],
-    fetchIncidents,
-    createIncident,
-    expenses = [],
-    fetchExpenses,
-    createExpense,
-    documents = [],
-    fetchDocuments,
-    uploadDocument,
-    deleteDocument
+    selectedSite = null, fetchSite, loading = false,
+    personnel = [], fetchPersonnel, assignEmployee, removeEmployee,
+    attendance = [], fetchAttendance,
+    jobs = [], jobStats = {}, fetchJobs,
+    inventory = [], fetchInventory, recordTransaction,
+    globalInventory = [], inventorySites = [], inventoryCategories = [], inventoryDiagnostics = {}, fetchGlobalInventory,
+    transfers = [], fetchTransfers, initiateTransfer, receiveTransfer, // ✅ NEW: Transfer state
+    inspections = [], fetchInspections, createInspection,
+    incidents = [], fetchIncidents, createIncident,
+    expenses = [], fetchExpenses, createExpense,
+    documents = [], fetchDocuments, uploadDocument, deleteDocument
   } = store
 
   const { isDark } = useThemeStore()
@@ -63,6 +40,7 @@ export default function SiteDetails() {
   // Modal States
   const [showAssignModal, setShowAssignModal] = useState(false)
   const [showInventoryModal, setShowInventoryModal] = useState(false)
+  const [showTransferModal, setShowTransferModal] = useState(false) // ✅ NEW: Transfer modal
   const [showInspectionModal, setShowInspectionModal] = useState(false)
   const [showIncidentModal, setShowIncidentModal] = useState(false)
   const [showExpenseModal, setShowExpenseModal] = useState(false)
@@ -75,17 +53,13 @@ export default function SiteDetails() {
   // Form States
   const [empForm, setEmpForm] = useState({ employee_id: '', role: 'Cleaner' })
   const [invForm, setInvForm] = useState({ item_id: '', transaction_type: 'Issued', quantity: 1, notes: '' })
+  const [transferForm, setTransferForm] = useState({ item_id: '', to_site_id: '', quantity: 1, notes: '' }) // ✅ NEW
   const [insForm, setInsForm] = useState({ inspection_date: new Date().toISOString().split('T')[0], inspector_name: '', score: 100, comments: '' })
   const [incForm, setIncForm] = useState({ incident_date: new Date().toISOString().split('T')[0], incident_type: 'Property Damage', severity: 'Medium', description: '', reported_by: '' })
   const [expForm, setExpForm] = useState({ expense_date: new Date().toISOString().split('T')[0], category: 'Materials', amount: 0, supplier: '', description: '' })
 
   // Global Inventory Filters
-  const [invFilters, setInvFilters] = useState({
-    siteId: 'all',
-    category: 'all',
-    status: 'all',
-    search: ''
-  })
+  const [invFilters, setInvFilters] = useState({ siteId: 'all', category: 'all', status: 'all', search: '' })
   const [expandedItems, setExpandedItems] = useState({})
 
   useEffect(() => { 
@@ -101,9 +75,8 @@ export default function SiteDetails() {
             console.error('fetchGlobalInventory failed:', err)
             setInventoryError(err?.message || 'Failed to load inventory')
           })
-        } else {
-          setInventoryError('fetchGlobalInventory function is not available in the store. Please update your siteStore.js.')
         }
+        if (fetchTransfers) fetchTransfers(id) // ✅ Load Transfers
         if (fetchInspections) fetchInspections(id)
         if (fetchIncidents) fetchIncidents(id)
         if (fetchExpenses) fetchExpenses(id)
@@ -117,15 +90,9 @@ export default function SiteDetails() {
 
   useEffect(() => {
     if (fetchGlobalInventory) {
-      try {
-        Promise.resolve(fetchGlobalInventory(invFilters)).catch(err => {
-          console.error('fetchGlobalInventory failed:', err)
-          setInventoryError(err?.message || 'Failed to load inventory')
-        })
-      } catch (err) {
-        console.error('Filter change error:', err)
+      Promise.resolve(fetchGlobalInventory(invFilters)).catch(err => {
         setInventoryError(err?.message || 'Failed to load inventory')
-      }
+      })
     }
   }, [invFilters.siteId, invFilters.category, invFilters.status, invFilters.search])
 
@@ -158,6 +125,16 @@ export default function SiteDetails() {
       if (fetchGlobalInventory) fetchGlobalInventory(invFilters)
     } 
   }
+  const handleTransfer = async () => { 
+    if(!transferForm.item_id || !transferForm.to_site_id || !transferForm.quantity) { toast.error('Please fill all fields'); return }
+    const r = await initiateTransfer({ ...transferForm, from_site_id: id })
+    if(r?.success) { setShowTransferModal(false); setTransferForm({ item_id: '', to_site_id: '', quantity: 1, notes: '' }) }
+  }
+  const handleReceive = async (transferId) => { 
+    if(!receiveTransfer) return
+    await receiveTransfer(transferId, id) 
+  }
+  
   const handleInspection = async () => { 
     if (!createInspection) return
     const r = await createInspection(id, insForm)
@@ -205,12 +182,17 @@ export default function SiteDetails() {
   const safeJobs = Array.isArray(jobs) ? jobs : []
   const safeInventory = Array.isArray(inventory) ? inventory : []
   const safeGlobalInventory = Array.isArray(globalInventory) ? globalInventory.filter(i => i && typeof i === 'object') : []
-  const safeInventorySites = Array.isArray(inventorySites) ? inventorySites : []
+  const safeInventorySites = Array.isArray(inventorySites) ? inventorySites.filter(site => site.id !== id) : [] // Don't transfer to self
   const safeInventoryCategories = Array.isArray(inventoryCategories) ? inventoryCategories : []
+  const safeTransfers = Array.isArray(transfers) ? transfers : []
   const safeInspections = Array.isArray(inspections) ? inspections : []
   const safeIncidents = Array.isArray(incidents) ? incidents : []
   const safeExpenses = Array.isArray(expenses) ? expenses : []
   const safeDocs = Array.isArray(documents) ? documents : []
+
+  // Incoming/Outgoing Transfers
+  const incomingTransfers = safeTransfers.filter(t => t.to_site_id === id && t.status === 'Pending')
+  const outgoingTransfers = safeTransfers.filter(t => t.from_site_id === id && t.status === 'Pending')
 
   // Safe summary math
   let totalItems = 0
@@ -350,18 +332,64 @@ export default function SiteDetails() {
           </div>
         )}
 
-        {/* ✅ TAB 5: INVENTORY — GLOBAL VIEW */}
+        {/* ✅ TAB 5: INVENTORY — GLOBAL VIEW WITH TRANSFERS */}
         {activeTab === 'inventory' && (
           <div className="space-y-6">
             
-            {/* Error Panel - shows if something broke */}
+            {/* Incoming Transfers Banner */}
+            {incomingTransfers.length > 0 && (
+              <div className="neu-raised rounded-3xl p-6 bg-amber-50 dark:bg-amber-900/20 border-l-4 border-amber-500">
+                <h3 className="font-bold text-lg text-amber-800 dark:text-amber-200 mb-4 flex items-center gap-2">
+                  <Truck className="w-5 h-5" /> Incoming Transfers Awaiting Receipt ({incomingTransfers.length})
+                </h3>
+                <div className="space-y-2">
+                  {incomingTransfers.map(t => (
+                    <div key={t.id} className="flex justify-between items-center p-3 bg-white dark:bg-slate-800 rounded-xl shadow-sm">
+                      <div>
+                        <p className="font-semibold text-sm text-slate-800 dark:text-white">
+                          {t.quantity} {t.inventory_items?.unit} of {t.inventory_items?.name}
+                        </p>
+                        <p className="text-xs text-slate-500">
+                          From: {t.from_site?.site_name || 'Unknown Site'} • {t.notes}
+                        </p>
+                      </div>
+                      <button onClick={() => handleReceive(t.id)} className="px-4 py-2 bg-emerald-600 text-white rounded-lg font-bold text-sm hover:bg-emerald-700 flex items-center gap-2">
+                        <CheckCircle2 className="w-4 h-4" /> Receive
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* Outgoing Transfers */}
+            {outgoingTransfers.length > 0 && (
+              <div className="neu-raised rounded-3xl p-6 bg-blue-50 dark:bg-blue-900/20 border-l-4 border-blue-500">
+                <h3 className="font-bold text-lg text-blue-800 dark:text-blue-200 mb-2 flex items-center gap-2">
+                  <Truck className="w-5 h-5" /> Outgoing Transfers Awaiting Confirmation ({outgoingTransfers.length})
+                </h3>
+                <p className="text-xs text-blue-700 dark:text-blue-300 mb-3">These items are in transit. The receiving site must click "Receive" to finalize.</p>
+                <div className="space-y-2">
+                  {outgoingTransfers.map(t => (
+                    <div key={t.id} className="flex justify-between items-center p-3 bg-white/60 dark:bg-slate-800/60 rounded-xl">
+                      <div>
+                        <p className="font-semibold text-sm text-slate-800 dark:text-white">
+                          {t.quantity} {t.inventory_items?.unit} of {t.inventory_items?.name}
+                        </p>
+                        <p className="text-xs text-slate-500">To: {t.to_site?.site_name}</p>
+                      </div>
+                      <span className="px-2 py-1 bg-amber-100 text-amber-700 rounded-full text-xs font-bold">Pending</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* Error Panel */}
             {inventoryError && (
               <div className="neu-raised rounded-2xl p-4 bg-red-50 dark:bg-red-900/20 border-l-4 border-red-500">
                 <h4 className="font-bold text-red-800 dark:text-red-200 text-sm mb-1">⚠️ Inventory Error</h4>
                 <p className="text-xs text-red-700 dark:text-red-300">{inventoryError}</p>
-                <p className="text-xs text-red-600 dark:text-red-400 mt-2">
-                  If you're seeing "function not available", make sure you've updated <code>siteStore.js</code> with the new <code>fetchGlobalInventory</code> function.
-                </p>
               </div>
             )}
 
@@ -373,12 +401,6 @@ export default function SiteDetails() {
                   <p>• Items in <code>inventory_items</code> table: <strong>{inventoryDiagnostics?.itemsCount ?? 0}</strong></p>
                   <p>• Active items: <strong>{inventoryDiagnostics?.activeItemsCount ?? 0}</strong></p>
                   <p>• Site transactions: <strong>{inventoryDiagnostics?.transactionsCount ?? 0}</strong></p>
-                  {Array.isArray(inventoryDiagnostics?.sampleFields) && inventoryDiagnostics.sampleFields.length > 0 && (
-                    <p>• Item fields: <code>{inventoryDiagnostics.sampleFields.join(', ')}</code></p>
-                  )}
-                  {inventoryDiagnostics?.error && (
-                    <p className="text-red-600 dark:text-red-400">• Error: {inventoryDiagnostics.error}</p>
-                  )}
                 </div>
               </div>
             )}
@@ -466,37 +488,25 @@ export default function SiteDetails() {
 
             {/* Main Inventory Table */}
             <div className="neu-raised rounded-3xl p-6 bg-white dark:bg-slate-800">
-              <div className="flex justify-between items-center mb-6 border-b pb-2">
+              <div className="flex justify-between items-center mb-6 border-b pb-2 flex-wrap gap-2">
                 <h3 className="font-bold text-lg flex items-center gap-2">
                   <Package className="w-5 h-5 text-emerald-600" /> 
-                  Inventory ({safeGlobalInventory.length} {safeGlobalInventory.length === 1 ? 'item' : 'items'})
+                  Inventory ({safeGlobalInventory.length} items)
                 </h3>
-                <button onClick={() => setShowInventoryModal(true)} className="px-4 py-2 bg-emerald-600 text-white rounded-xl font-bold flex items-center gap-2 hover:bg-emerald-700">
-                  <ArrowRightLeft className="w-4 h-4" /> Record Transaction
-                </button>
+                <div className="flex gap-2">
+                  <button onClick={() => setShowTransferModal(true)} className="px-4 py-2 bg-blue-600 text-white rounded-xl font-bold flex items-center gap-2 hover:bg-blue-700">
+                    <Truck className="w-4 h-4" /> Transfer Stock
+                  </button>
+                  <button onClick={() => setShowInventoryModal(true)} className="px-4 py-2 bg-emerald-600 text-white rounded-xl font-bold flex items-center gap-2 hover:bg-emerald-700">
+                    <ArrowRightLeft className="w-4 h-4" /> Record Transaction
+                  </button>
+                </div>
               </div>
 
               {safeGlobalInventory.length === 0 ? (
                 <div className="text-center py-12">
                   <Package className="w-16 h-16 text-slate-300 mx-auto mb-3" />
-                  <p className="text-slate-500 mb-2 font-semibold text-lg">
-                    {(inventoryDiagnostics?.itemsCount || 0) === 0 
-                      ? 'No inventory items exist in the database'
-                      : 'No items match your filters'}
-                  </p>
-                  <p className="text-sm text-slate-400 mb-4 max-w-md mx-auto">
-                    {(inventoryDiagnostics?.itemsCount || 0) === 0
-                      ? 'Add inventory items first, then they will appear here.'
-                      : 'Try changing the filters above to see more items.'}
-                  </p>
-                  {(inventoryDiagnostics?.itemsCount || 0) === 0 && (
-                    <Link 
-                      to="/inventory" 
-                      className="inline-flex items-center gap-2 px-6 py-3 bg-emerald-600 text-white rounded-xl font-bold hover:bg-emerald-700 transition-colors"
-                    >
-                      <Package className="w-5 h-5" /> Go to Inventory Module →
-                    </Link>
-                  )}
+                  <p className="text-slate-500 mb-2 font-semibold text-lg">No inventory items found</p>
                 </div>
               ) : (
                 <div className="overflow-x-auto">
@@ -516,7 +526,6 @@ export default function SiteDetails() {
                     <tbody>
                       {safeGlobalInventory.map(item => {
                         if (!item || !item.itemId) return null
-                        
                         const isExpanded = expandedItems[item.itemId]
                         const statusColors = {
                           'healthy': 'bg-emerald-100 text-emerald-700',
@@ -609,6 +618,8 @@ export default function SiteDetails() {
                       'Returned': 'bg-emerald-100 text-emerald-700',
                       'Damaged': 'bg-red-100 text-red-700',
                       'Missing': 'bg-orange-100 text-orange-700',
+                      'Transferred In': 'bg-purple-100 text-purple-700',
+                      'Transferred Out': 'bg-indigo-100 text-indigo-700'
                     }
                     return (
                       <div key={tx.id} className="flex justify-between items-center p-3 bg-slate-50 dark:bg-slate-700/50 rounded-xl">
@@ -803,6 +814,46 @@ export default function SiteDetails() {
             <div className="flex gap-3 justify-end">
               <button onClick={() => setShowInventoryModal(false)} className="px-5 py-2 rounded-xl text-slate-600">Cancel</button>
               <button onClick={handleInventory} className="px-5 py-2 rounded-xl bg-emerald-600 text-white font-bold">Save</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ✅ TRANSFER MODAL */}
+      {showTransferModal && (
+        <div className="fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4" onClick={() => setShowTransferModal(false)}>
+          <div className="bg-white dark:bg-slate-800 rounded-3xl p-6 max-w-md w-full" onClick={e => e.stopPropagation()}>
+            <h3 className="text-xl font-bold mb-4 flex items-center gap-2"><Truck className="w-5 h-5 text-emerald-600" /> Transfer Stock to Another Site</h3>
+            <p className="text-xs text-slate-500 mb-4">From <strong>{selectedSite.site_name}</strong>.</p>
+            
+            <div className="space-y-4 mb-6">
+              <div>
+                <label className="text-xs text-slate-500 mb-1 block">Item to Transfer</label>
+                <select value={transferForm.item_id} onChange={e => setTransferForm({...transferForm, item_id: e.target.value})} className="w-full p-3 border rounded-xl">
+                  <option value="">-- Select Item --</option>
+                  {availableInventory.map(item => <option key={item.id} value={item.id}>{item.name} ({item.category})</option>)}
+                </select>
+              </div>
+              <div>
+                <label className="text-xs text-slate-500 mb-1 block">Destination Site</label>
+                <select value={transferForm.to_site_id} onChange={e => setTransferForm({...transferForm, to_site_id: e.target.value})} className="w-full p-3 border rounded-xl">
+                  <option value="">-- Select Destination --</option>
+                  {safeInventorySites.map(site => <option key={site.id} value={site.id}>{site.site_name} ({site.site_code})</option>)}
+                </select>
+              </div>
+              <div>
+                <label className="text-xs text-slate-500 mb-1 block">Quantity</label>
+                <input type="number" min="1" value={transferForm.quantity} onChange={e => setTransferForm({...transferForm, quantity: e.target.value})} className="w-full p-3 border rounded-xl" />
+              </div>
+              <div>
+                <label className="text-xs text-slate-500 mb-1 block">Notes</label>
+                <textarea value={transferForm.notes} onChange={e => setTransferForm({...transferForm, notes: e.target.value})} placeholder="Optional..." className="w-full p-3 border rounded-xl" rows={2} />
+              </div>
+            </div>
+
+            <div className="flex gap-3 justify-end">
+              <button onClick={() => setShowTransferModal(false)} className="px-5 py-2 rounded-xl text-slate-600">Cancel</button>
+              <button onClick={handleTransfer} className="px-5 py-2 rounded-xl bg-blue-600 text-white font-bold">Initiate Transfer</button>
             </div>
           </div>
         </div>
