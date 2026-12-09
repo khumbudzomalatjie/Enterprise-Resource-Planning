@@ -15,7 +15,7 @@ export default function TransferStock() {
 
   const [sites, setSites] = useState([])
   const [inventory, setInventory] = useState([])
-  const [loading, setLoading] = useState(false)
+  const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
 
   const [form, setForm] = useState({
@@ -42,7 +42,7 @@ export default function TransferStock() {
       setInventory(invData || [])
     } catch (err) {
       console.error(err)
-      toast.error('Failed to load data')
+      toast.error('Failed to load dropdown data')
     } finally {
       setLoading(false)
     }
@@ -50,17 +50,29 @@ export default function TransferStock() {
 
   const handleSubmit = async (e) => {
     e.preventDefault()
-    if (!form.item_id || !form.to_site_id || !form.quantity) {
-      toast.error('Please fill all required fields')
-      return
-    }
+    
+    // ✅ Strict Validation
+    if (!form.item_id) { toast.error('Please select an item'); return }
+    if (!form.to_site_id) { toast.error('Please select a destination site'); return }
+    if (!form.quantity || Number(form.quantity) <= 0) { toast.error('Quantity must be greater than 0'); return }
 
     setSaving(true)
-    const result = await initiateTransfer({ ...form, from_site_id: id })
+    const result = await initiateTransfer({ 
+      ...form, 
+      from_site_id: id,
+      quantity: Number(form.quantity)
+    })
+    
     setSaving(false)
 
     if (result.success) {
+      toast.success('Transfer initiated successfully!')
       navigate(`/sites/${id}`)
+    } else {
+      // ✅ Show the EXACT error
+      const errorMsg = result.error?.message || result.error?.details || 'Unknown database error'
+      alert('Failed to initiate transfer:\n\n' + errorMsg)
+      console.error('Transfer failed:', result.error)
     }
   }
 
