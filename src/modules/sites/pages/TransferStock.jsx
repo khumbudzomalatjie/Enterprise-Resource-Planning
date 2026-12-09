@@ -51,7 +51,6 @@ export default function TransferStock() {
   const handleSubmit = async (e) => {
     e.preventDefault()
     
-    // ✅ Strict Validation
     if (!form.item_id) { toast.error('Please select an item'); return }
     if (!form.to_site_id) { toast.error('Please select a destination site'); return }
     if (!form.quantity || Number(form.quantity) <= 0) { toast.error('Quantity must be greater than 0'); return }
@@ -66,13 +65,11 @@ export default function TransferStock() {
     setSaving(false)
 
     if (result.success) {
-      toast.success('Transfer initiated successfully!')
       navigate(`/sites/${id}`)
     } else {
-      // ✅ Show the EXACT error
-      const errorMsg = result.error?.message || result.error?.details || 'Unknown database error'
+      // ✅ Show exact error from Supabase
+      const errorMsg = result.error?.message || 'Unknown error'
       alert('Failed to initiate transfer:\n\n' + errorMsg)
-      console.error('Transfer failed:', result.error)
     }
   }
 
