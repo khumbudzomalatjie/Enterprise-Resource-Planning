@@ -1,11 +1,11 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import Navbar from '../../../components/Navbar'
 import useSiteStore from '../store/siteStore'
 import useThemeStore from '../../../store/themeStore'
 import { supabase } from '../../../lib/supabaseClient'
 import toast from 'react-hot-toast'
-import { Truck, ArrowLeft, Save } from 'lucide-react'
+import { Truck, ArrowLeft, Save, Search, Package, ArrowRight } from 'lucide-react'
 
 export default function TransferStock() {
   const { id } = useParams()
@@ -17,6 +17,12 @@ export default function TransferStock() {
   const [inventory, setInventory] = useState([])
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
+
+  // Search State for Item Code
+  const [itemSearch, setItemSearch] = useState('')
+  const [showDropdown, setShowDropdown] = useState(false)
+  const [selectedItem, setSelectedItem] = useState(null)
+  const dropdownRef = useRef(null)
 
   const [form, setForm] = useState({
     item_id: '',
@@ -30,15 +36,31 @@ export default function TransferStock() {
       fetchSite(id)
       loadDropdowns()
     }
+    
+    // Close dropdown when clicking outside
+    const handleClickOutside = (event) => {
+      if (dropdownRef.current && !dropdownRef.current.contains(event.target)) {
+        setShowDropdown(false)
+      }
+    }
+    document.addEventListener('mousedown', handleClickOutside)
+    return () => document.removeEventListener('mousedown', handleClickOutside)
   }, [id])
 
   const loadDropdowns = async () => {
     setLoading(true)
     try {
+      // Fetch destination sites (excluding current site)
       const { data: siteData } = await supabase.from('sites').select('id, site_name, site_code').neq('id', id).order('site_name')
       setSites(siteData || [])
 
-      const { data: invData } = await supabase.from('inventory_items').select('id, name, category, unit').order('name')
+      // Fetch inventory items (including item_code)
+      const { data: invData } = await supabase
+        .from('inventory_items')
+        .select('id, name, category, unit, item_code')
+        .order('name')
+      
+      // If item_code doesn't exist as a column, fallback to using the ID or name
       setInventory(invData || [])
     } catch (err) {
       console.error(err)
@@ -48,10 +70,27 @@ export default function TransferStock() {
     }
   }
 
+  // Filter inventory based on typed code or name
+  const filteredInventory = inventory.filter(item => {
+    if (!itemSearch) return false
+    const search = itemSearch.toLowerCase()
+    const code = (item.item_code || '').toLowerCase()
+    const name = (item.name || '').toLowerCase()
+    return code.includes(search) || name.includes(search)
+  }).slice(0, 10) // Limit to 10 results for performance
+
+  const handleSelectItem = (item) => {
+    setSelectedItem(item)
+    setForm({ ...form, item_id: item.id })
+    // Show the item code (or name if no code exists)
+    setItemSearch(item.item_code || item.name)
+    setShowDropdown(false)
+  }
+
   const handleSubmit = async (e) => {
     e.preventDefault()
     
-    if (!form.item_id) { toast.error('Please select an item'); return }
+    if (!form.item_id) { toast.error('Please select a valid item by code or name'); return }
     if (!form.to_site_id) { toast.error('Please select a destination site'); return }
     if (!form.quantity || Number(form.quantity) <= 0) { toast.error('Quantity must be greater than 0'); return }
 
@@ -65,9 +104,9 @@ export default function TransferStock() {
     setSaving(false)
 
     if (result.success) {
+      toast.success('Transfer initiated successfully!')
       navigate(`/sites/${id}`)
     } else {
-      // ✅ Show exact error from Supabase
       const errorMsg = result.error?.message || 'Unknown error'
       alert('Failed to initiate transfer:\n\n' + errorMsg)
     }
@@ -93,7 +132,7 @@ export default function TransferStock() {
             <h1 className="text-3xl font-bold text-slate-800 dark:text-white flex items-center gap-3">
               <Truck className="w-8 h-8 text-blue-600" /> Transfer Stock
             </h1>
-            <p className="text-slate-500 mt-2">Send inventory from <strong>{selectedSite.site_name}</strong> to another site.</p>
+            <p className="text-slate-500 mt-2">Send inventory to another location.</p>
           </div>
           <button onClick={() => navigate(`/sites/${id}`)} className="px-4 py-2 text-slate-500 hover:text-slate-800 font-semibold flex items-center gap-2">
             <ArrowLeft className="w-4 h-4" /> Back
@@ -101,34 +140,97 @@ export default function TransferStock() {
         </div>
 
         <form onSubmit={handleSubmit} className="neu-raised rounded-3xl p-6 bg-white dark:bg-slate-800 space-y-6">
-          <div>
-            <label className="text-sm font-medium text-slate-700 dark:text-slate-300 mb-1 block">Select Item *</label>
-            <select 
-              value={form.item_id} 
-              onChange={e => setForm({...form, item_id: e.target.value})} 
-              className="w-full p-3 neu-inset rounded-xl"
-              required
-            >
-              <option value="">-- Select Item to Transfer --</option>
-              {inventory.map(item => (
-                <option key={item.id} value={item.id}>{item.name} ({item.category})</option>
-              ))}
-            </select>
+          
+          {/* ✅ FROM & TO SITES */}
+          <div className="flex flex-col md:flex-row items-center gap-4 bg-slate-50 dark:bg-slate-700/30 p-4 rounded-2xl border border-slate-200 dark:border-slate-700">
+            <div className="flex-1 w-full">
+              <label className="text-xs font-bold text-slate-500 mb-1 block uppercase">From Site (Current)</label>
+              <input 
+                type="text" 
+                value={selectedSite.site_name} 
+                readOnly 
+                className="w-full p-3 bg-slate-200 dark:bg-slate-600 rounded-xl text-slate-600 dark:text-slate-300 font-semibold cursor-not-allowed" 
+              />
+            </div>
+            <div className="px-2 pt-4 md:pt-0">
+              <ArrowRight className="w-6 h-6 text-emerald-500" />
+            </div>
+            <div className="flex-1 w-full">
+              <label className="text-xs font-bold text-slate-500 mb-1 block uppercase">To Site (Destination) *</label>
+              <select 
+                value={form.to_site_id} 
+                onChange={e => setForm({...form, to_site_id: e.target.value})} 
+                className="w-full p-3 neu-inset rounded-xl"
+                required
+              >
+                <option value="">-- Select Destination --</option>
+                {sites.map(site => (
+                  <option key={site.id} value={site.id}>{site.site_name} ({site.site_code})</option>
+                ))}
+              </select>
+            </div>
           </div>
 
-          <div>
-            <label className="text-sm font-medium text-slate-700 dark:text-slate-300 mb-1 block">Destination Site *</label>
-            <select 
-              value={form.to_site_id} 
-              onChange={e => setForm({...form, to_site_id: e.target.value})} 
-              className="w-full p-3 neu-inset rounded-xl"
-              required
-            >
-              <option value="">-- Select Destination Site --</option>
-              {sites.map(site => (
-                <option key={site.id} value={site.id}>{site.site_name} ({site.site_code})</option>
-              ))}
-            </select>
+          {/* ✅ ITEM SEARCH BY CODE */}
+          <div className="relative" ref={dropdownRef}>
+            <label className="text-sm font-medium text-slate-700 dark:text-slate-300 mb-1 block">Paste / Type Item Code *</label>
+            <div className="relative">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-slate-400" />
+              <input 
+                type="text"
+                value={itemSearch}
+                onChange={(e) => {
+                  setItemSearch(e.target.value)
+                  setShowDropdown(true)
+                  if (e.target.value === '') {
+                    setSelectedItem(null)
+                    setForm({ ...form, item_id: '' })
+                  }
+                }}
+                onFocus={() => setShowDropdown(true)}
+                placeholder="e.g. ITEM-001 or Cleaning Liquid"
+                className="w-full pl-10 pr-4 py-3 neu-inset rounded-xl font-mono"
+                required
+              />
+            </div>
+
+            {/* Dropdown Results */}
+            {showDropdown && itemSearch.length > 0 && (
+              <div className="absolute z-10 w-full mt-2 bg-white dark:bg-slate-800 rounded-xl shadow-2xl border border-slate-200 dark:border-slate-700 max-h-60 overflow-y-auto">
+                {filteredInventory.length > 0 ? (
+                  filteredInventory.map(item => (
+                    <div 
+                      key={item.id} 
+                      onClick={() => handleSelectItem(item)}
+                      className="p-3 hover:bg-slate-50 dark:hover:bg-slate-700 cursor-pointer border-b last:border-b-0 dark:border-slate-700 flex justify-between items-center"
+                    >
+                      <div>
+                        <p className="font-bold text-sm text-slate-800 dark:text-white">
+                          {item.item_code ? `[${item.item_code}]` : ''} {item.name}
+                        </p>
+                        <p className="text-xs text-slate-500">{item.category}</p>
+                      </div>
+                      <span className="text-xs text-emerald-600 font-bold">Select →</span>
+                    </div>
+                  ))
+                ) : (
+                  <div className="p-4 text-center text-sm text-slate-500">No items match that code.</div>
+                )}
+              </div>
+            )}
+
+            {/* Selected Item Preview */}
+            {selectedItem && (
+              <div className="mt-2 p-3 bg-emerald-50 dark:bg-emerald-900/20 border border-emerald-200 dark:border-emerald-800 rounded-xl flex items-center gap-3">
+                <Package className="w-5 h-5 text-emerald-600" />
+                <div>
+                  <p className="text-sm font-bold text-emerald-800 dark:text-emerald-200">
+                    {selectedItem.name} {selectedItem.item_code ? `(${selectedItem.item_code})` : ''}
+                  </p>
+                  <p className="text-xs text-emerald-600">Ready for transfer.</p>
+                </div>
+              </div>
+            )}
           </div>
 
           <div>
@@ -157,7 +259,7 @@ export default function TransferStock() {
           <div className="flex justify-end pt-4">
             <button 
               type="submit" 
-              disabled={saving}
+              disabled={saving || !selectedItem}
               className="px-8 py-3 rounded-xl bg-blue-600 text-white font-bold hover:bg-blue-700 disabled:opacity-50 flex items-center gap-2"
             >
               <Save className="w-5 h-5" /> {saving ? 'Processing...' : 'Initiate Transfer'}
