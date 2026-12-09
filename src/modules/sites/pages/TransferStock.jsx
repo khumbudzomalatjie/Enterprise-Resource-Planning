@@ -26,6 +26,7 @@ export default function TransferStock() {
 
   const [form, setForm] = useState({
     item_id: '',
+    from_site_id: id, // ✅ Defaults to the site you clicked from
     to_site_id: '',
     quantity: 1,
     notes: ''
@@ -50,8 +51,8 @@ export default function TransferStock() {
   const loadDropdowns = async () => {
     setLoading(true)
     try {
-      // Fetch destination sites (excluding current site)
-      const { data: siteData } = await supabase.from('sites').select('id, site_name, site_code').neq('id', id).order('site_name')
+      // ✅ Fetch ALL sites (so user can change From Site if needed)
+      const { data: siteData } = await supabase.from('sites').select('id, site_name, site_code').order('site_name')
       setSites(siteData || [])
 
       // Fetch inventory items (including item_code)
@@ -60,7 +61,6 @@ export default function TransferStock() {
         .select('id, name, category, unit, item_code')
         .order('name')
       
-      // If item_code doesn't exist as a column, fallback to using the ID or name
       setInventory(invData || [])
     } catch (err) {
       console.error(err)
@@ -77,12 +77,11 @@ export default function TransferStock() {
     const code = (item.item_code || '').toLowerCase()
     const name = (item.name || '').toLowerCase()
     return code.includes(search) || name.includes(search)
-  }).slice(0, 10) // Limit to 10 results for performance
+  }).slice(0, 10)
 
   const handleSelectItem = (item) => {
     setSelectedItem(item)
     setForm({ ...form, item_id: item.id })
-    // Show the item code (or name if no code exists)
     setItemSearch(item.item_code || item.name)
     setShowDropdown(false)
   }
@@ -91,13 +90,14 @@ export default function TransferStock() {
     e.preventDefault()
     
     if (!form.item_id) { toast.error('Please select a valid item by code or name'); return }
+    if (!form.from_site_id) { toast.error('Please select a source site'); return }
     if (!form.to_site_id) { toast.error('Please select a destination site'); return }
+    if (form.from_site_id === form.to_site_id) { toast.error('Source and destination sites cannot be the same'); return }
     if (!form.quantity || Number(form.quantity) <= 0) { toast.error('Quantity must be greater than 0'); return }
 
     setSaving(true)
     const result = await initiateTransfer({ 
       ...form, 
-      from_site_id: id,
       quantity: Number(form.quantity)
     })
     
@@ -132,7 +132,7 @@ export default function TransferStock() {
             <h1 className="text-3xl font-bold text-slate-800 dark:text-white flex items-center gap-3">
               <Truck className="w-8 h-8 text-blue-600" /> Transfer Stock
             </h1>
-            <p className="text-slate-500 mt-2">Send inventory to another location.</p>
+            <p className="text-slate-500 mt-2">Send inventory between sites.</p>
           </div>
           <button onClick={() => navigate(`/sites/${id}`)} className="px-4 py-2 text-slate-500 hover:text-slate-800 font-semibold flex items-center gap-2">
             <ArrowLeft className="w-4 h-4" /> Back
@@ -141,20 +141,34 @@ export default function TransferStock() {
 
         <form onSubmit={handleSubmit} className="neu-raised rounded-3xl p-6 bg-white dark:bg-slate-800 space-y-6">
           
-          {/* ✅ FROM & TO SITES */}
+          {/* ✅ FROM & TO SITES - BOTH EDITABLE */}
           <div className="flex flex-col md:flex-row items-center gap-4 bg-slate-50 dark:bg-slate-700/30 p-4 rounded-2xl border border-slate-200 dark:border-slate-700">
             <div className="flex-1 w-full">
-              <label className="text-xs font-bold text-slate-500 mb-1 block uppercase">From Site (Current)</label>
-              <input 
-                type="text" 
-                value={selectedSite.site_name} 
-                readOnly 
-                className="w-full p-3 bg-slate-200 dark:bg-slate-600 rounded-xl text-slate-600 dark:text-slate-300 font-semibold cursor-not-allowed" 
-              />
+              <label className="text-xs font-bold text-slate-500 mb-1 block uppercase">From Site (Source) *</label>
+              <select 
+                value={form.from_site_id} 
+                onChange={e => {
+                  const newFrom = e.target.value
+                  setForm({
+                    ...form, 
+                    from_site_id: newFrom, 
+                    to_site_id: form.to_site_id === newFrom ? '' : form.to_site_id // Clear 'To' if it matches the new 'From'
+                  })
+                }} 
+                className="w-full p-3 neu-inset rounded-xl"
+                required
+              >
+                <option value="">-- Select Source --</option>
+                {sites.map(site => (
+                  <option key={site.id} value={site.id}>{site.site_name} ({site.site_code})</option>
+                ))}
+              </select>
             </div>
+            
             <div className="px-2 pt-4 md:pt-0">
               <ArrowRight className="w-6 h-6 text-emerald-500" />
             </div>
+            
             <div className="flex-1 w-full">
               <label className="text-xs font-bold text-slate-500 mb-1 block uppercase">To Site (Destination) *</label>
               <select 
@@ -164,7 +178,8 @@ export default function TransferStock() {
                 required
               >
                 <option value="">-- Select Destination --</option>
-                {sites.map(site => (
+                {/* ✅ Prevent transferring to the same site */}
+                {sites.filter(s => s.id !== form.from_site_id).map(site => (
                   <option key={site.id} value={site.id}>{site.site_name} ({site.site_code})</option>
                 ))}
               </select>
