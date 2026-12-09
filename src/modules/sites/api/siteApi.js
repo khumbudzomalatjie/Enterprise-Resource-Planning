@@ -120,14 +120,40 @@ export const siteApi = {
     return { data: data || [], error }
   },
 
+  // ✅ FIXED: Sanitize data and log errors clearly
   async initiateTransfer(transferData) {
-    const { data: { user } } = await supabase.auth.getUser()
-    const { data, error } = await supabase
-      .from('site_inventory_transfers')
-      .insert([{ ...transferData, initiated_by: user?.id, status: 'Pending' }])
-      .select()
-      .single()
-    return { data, error }
+    try {
+      const { data: { user } } = await supabase.auth.getUser()
+      
+      // Sanitize: Convert empty strings to null so Postgres accepts them
+      const cleanData = {
+        item_id: transferData.item_id || null,
+        from_site_id: transferData.from_site_id || null,
+        to_site_id: transferData.to_site_id || null,
+        quantity: Number(transferData.quantity) || 1,
+        notes: transferData.notes || null,
+        initiated_by: user?.id || null,
+        status: 'Pending'
+      }
+
+      console.log('📤 Initiating transfer with payload:', cleanData)
+
+      const { data, error } = await supabase
+        .from('site_inventory_transfers')
+        .insert([cleanData])
+        .select()
+        .single()
+
+      if (error) {
+        console.error('❌ Transfer DB Error:', error)
+        return { data: null, error }
+      }
+
+      return { data, error: null }
+    } catch (err) {
+      console.error('❌ Transfer Crash:', err)
+      return { data: null, error: err }
+    }
   },
 
   async receiveTransfer(transferId) {
@@ -157,7 +183,6 @@ export const siteApi = {
     } catch (err) { return { error: err } }
   },
 
-  // ✅ NEW: Reject Transfer
   async rejectTransfer(transferId) {
     try {
       const { data: { user } } = await supabase.auth.getUser()
@@ -169,7 +194,7 @@ export const siteApi = {
     } catch (err) { return { error: err } }
   },
 
-  // ✅ UPDATED: Global Inventory
+  // ── GLOBAL INVENTORY ──
   async getGlobalInventory(filters = {}) {
     const diagnostics = { itemsCount: 0, activeItemsCount: 0, transactionsCount: 0, sampleFields: [], error: null }
     try {
