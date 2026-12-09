@@ -117,12 +117,19 @@ const useSiteStore = create((set, get) => ({
     } catch (e) { set({ transfers: [] }) }
   },
 
+  // ✅ FIXED: Now displays the exact error message
   initiateTransfer: async (transferData) => {
-    const { error } = await siteApi.initiateTransfer(transferData)
-    if (error) { toast.error('Failed to initiate transfer'); return { success: false } }
-    toast.success('Transfer initiated! Awaiting receipt at destination.')
+    const { data, error } = await siteApi.initiateTransfer(transferData)
+    
+    if (error) {
+      const errorMsg = error.message || error.details || 'Unknown database error'
+      toast.error('Transfer failed: ' + errorMsg, { duration: 6000 })
+      return { success: false, error }
+    }
+    
+    toast.success('Transfer initiated successfully!')
     await get().fetchTransfers(transferData.from_site_id)
-    return { success: true }
+    return { success: true, data }
   },
 
   receiveTransfer: async (transferId, siteId) => {
@@ -135,7 +142,6 @@ const useSiteStore = create((set, get) => ({
     return { success: true }
   },
 
-  // ✅ NEW: Reject Transfer
   rejectTransfer: async (transferId, siteId) => {
     const { error } = await siteApi.rejectTransfer(transferId)
     if (error) { toast.error('Failed to reject transfer'); return { success: false } }
