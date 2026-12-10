@@ -7,14 +7,15 @@ import useThemeStore from '../../../store/themeStore'
 import useCRMStore from '../../crm/store/crmStore'
 import toast from 'react-hot-toast'
 import { 
-  Save, Plus, Trash2, DollarSign, FileText, CheckCircle2, ChevronRight
+  ArrowLeft, Save, Plus, Trash2, 
+  Building2, DollarSign, FileText, CheckCircle2, ChevronRight
 } from 'lucide-react'
 
 export default function CreateTender() {
-  const { id } = useParams() 
+  const { id } = useParams() // ✅ Get ID from URL for editing
   const isEditMode = Boolean(id)
 
-  const { createTender, updateTender, fetchTender, savePricing, saveCompliance } = useTenderStore()
+  const { createTender, updateTender, fetchTender, selectedTender } = useTenderStore()
   const { clients } = useCRMStore()
   const { isDark } = useThemeStore()
   const navigate = useNavigate()
@@ -27,7 +28,6 @@ export default function CreateTender() {
     title: '', reference_number: '', client_id: '', client_name: '',
     contact_person: '', contact_email: '', contact_phone: '',
     description: '', service_category: '',
-    site_address: '', // ✅ NEW: Site Address
     publication_date: '', site_briefing_date: '', site_briefing_mandatory: false,
     clarification_deadline: '', closing_date: '', closing_time: '',
     commencement_date: '', end_date: '',
@@ -45,53 +45,40 @@ export default function CreateTender() {
     { requirement_name: 'B-BBEE Affidavit/Certificate', is_mandatory: true, status: 'pending' },
   ])
 
+  // ✅ Load existing data if in Edit Mode
   useEffect(() => {
-    let isMounted = true
     if (isEditMode) {
       setLoading(true)
-      fetchTender(id).then((data) => {
-        if (!isMounted) return
-        if (data) {
+      fetchTender(id).then(() => {
+        if (selectedTender) {
           setForm({
-            title: data.title || '',
-            reference_number: data.reference_number || '',
-            client_id: data.client_id || '',
-            client_name: data.client_name || '',
-            contact_person: data.contact_person || '',
-            contact_email: data.contact_email || '',
-            contact_phone: data.contact_phone || '',
-            description: data.description || '',
-            service_category: data.service_category || '',
-            site_address: data.site_address || '', // ✅ NEW: Load Address
-            publication_date: data.publication_date || '',
-            site_briefing_date: data.site_briefing_date || '',
-            site_briefing_mandatory: data.site_briefing_mandatory || false,
-            clarification_deadline: data.clarification_deadline || '',
-            closing_date: data.closing_date || '',
-            closing_time: data.closing_time || '',
-            commencement_date: data.commencement_date || '',
-            end_date: data.end_date || '',
-            submission_method: data.submission_method || 'Email',
-            estimated_value: data.estimated_value || 0,
-            notes: data.notes || '',
-            status: data.status || 'draft'
+            title: selectedTender.title || '',
+            reference_number: selectedTender.reference_number || '',
+            client_id: selectedTender.client_id || '',
+            client_name: selectedTender.client_name || '',
+            contact_person: selectedTender.contact_person || '',
+            contact_email: selectedTender.contact_email || '',
+            contact_phone: selectedTender.contact_phone || '',
+            description: selectedTender.description || '',
+            service_category: selectedTender.service_category || '',
+            publication_date: selectedTender.publication_date || '',
+            site_briefing_date: selectedTender.site_briefing_date || '',
+            site_briefing_mandatory: selectedTender.site_briefing_mandatory || false,
+            clarification_deadline: selectedTender.clarification_deadline || '',
+            closing_date: selectedTender.closing_date || '',
+            closing_time: selectedTender.closing_time || '',
+            commencement_date: selectedTender.commencement_date || '',
+            end_date: selectedTender.end_date || '',
+            submission_method: selectedTender.submission_method || 'Email',
+            estimated_value: selectedTender.estimated_value || 0,
+            notes: selectedTender.notes || '',
+            status: selectedTender.status || 'draft'
           })
-          
-          if (data.pricing_items && data.pricing_items.length > 0) {
-            setPricing(data.pricing_items)
-          } else {
-            setPricing([{ description: '', quantity: 1, unit_of_measure: 'Month', labour_cost: 0, material_cost: 0, equipment_cost: 0, transport_cost: 0, overhead_cost: 0, profit_margin_percent: 20, vat_percent: 15 }])
-          }
-
-          if (data.compliance_items && data.compliance_items.length > 0) {
-            setCompliance(data.compliance_items)
-          }
+          if (selectedTender.pricing_items?.length > 0) setPricing(selectedTender.pricing_items)
+          if (selectedTender.compliance_items?.length > 0) setCompliance(selectedTender.compliance_items)
         }
-      }).finally(() => {
-        if (isMounted) setLoading(false)
-      })
+      }).finally(() => setLoading(false))
     }
-    return () => { isMounted = false }
   }, [id, isEditMode])
 
   const handleChange = (e) => {
@@ -125,6 +112,7 @@ export default function CreateTender() {
   const addPricingRow = () => setPricing([...pricing, { description: '', quantity: 1, unit_of_measure: 'Month', labour_cost: 0, material_cost: 0, equipment_cost: 0, transport_cost: 0, overhead_cost: 0, profit_margin_percent: 20, vat_percent: 15 }])
   const removePricingRow = (index) => { if (pricing.length > 1) setPricing(pricing.filter((_, i) => i !== index)) }
 
+  // ✅ Handle Save (Create or Update)
   const handleSave = async () => {
     if (!form.title) { toast.error('Tender Title is required'); return }
     
@@ -140,27 +128,7 @@ export default function CreateTender() {
     }
     
     if (result.success) {
-      const tenderId = isEditMode ? id : result.data.id;
-      
-      const cleanPricing = pricing.map((p, index) => ({
-        ...p,
-        description: p.description && p.description.trim() !== '' ? p.description : `Pricing Item ${index + 1}`,
-        unit_price: calcUnitPrice(p),
-        total_amount: calcTotal(p)
-      }));
-
-      const pricingResult = await savePricing(tenderId, cleanPricing);
-      
-      if (!pricingResult.success) {
-        alert('Database Error: ' + (pricingResult.error?.message || 'Unknown error saving pricing.'));
-        setSaving(false);
-        return; 
-      }
-
-      await saveCompliance(tenderId, compliance);
-
-      toast.success('Tender and Costing saved successfully!')
-      navigate(`/tenders/${tenderId}`)
+      navigate(`/tenders/${isEditMode ? id : result.data.id}`)
     } else {
       setSaving(false)
     }
@@ -235,13 +203,6 @@ export default function CreateTender() {
                 <label className="text-xs text-slate-500 mb-1 block">Description</label>
                 <textarea name="description" value={form.description} onChange={handleChange} rows={3} className="w-full p-3 neu-inset rounded-xl" placeholder="Scope of work..." />
               </div>
-              
-              {/* ✅ NEW: Site Address Field */}
-              <div>
-                <label className="text-xs text-slate-500 mb-1 block">Site Address</label>
-                <textarea name="site_address" value={form.site_address} onChange={handleChange} rows={2} className="w-full p-3 neu-inset rounded-xl" placeholder="Physical address where services will be rendered..." />
-              </div>
-
             </div>
 
             <div className="neu-raised rounded-3xl p-6 space-y-4 bg-white dark:bg-slate-800">
