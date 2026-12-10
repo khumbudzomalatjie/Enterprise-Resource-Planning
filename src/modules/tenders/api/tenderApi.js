@@ -29,22 +29,17 @@ export const tenderApi = {
 
     if (tError) return { error: tError }
 
-    // Fetch pricing items
-    const { data: pricing, error: pError } = await supabase
+    const { data: pricing } = await supabase
       .from('tender_pricing_items')
       .select('*')
       .eq('tender_id', id)
       .order('created_at', { ascending: true })
 
-    if (pError) console.error('Error fetching pricing:', pError)
-
-    // Fetch compliance
     const { data: compliance } = await supabase
       .from('tender_compliance_items')
       .select('*')
       .eq('tender_id', id)
 
-    // Fetch linked quotation
     const { data: quotation } = await supabase
       .from('quotations')
       .select('id, quotation_number, status')
@@ -84,7 +79,7 @@ export const tenderApi = {
     return { data, error }
   },
 
-  // ── UPDATE TENDER DETAILS ──
+  // ✅ NEW: UPDATE TENDER DETAILS
   async updateTender(id, tenderData) {
     const cleanData = {}
     for (const [key, value] of Object.entries(tenderData)) {
@@ -114,18 +109,11 @@ export const tenderApi = {
     return { data, error }
   },
 
-  // ✅ FIXED: Properly returns the error if insert fails
+  // ── SAVE PRICING ITEMS ──
   async savePricingItems(tenderId, items) {
-    // 1. Delete existing items
-    const { error: deleteError } = await supabase.from('tender_pricing_items').delete().eq('tender_id', tenderId)
-    if (deleteError) {
-      console.error('Delete error:', deleteError)
-      return { success: false, error: deleteError }
-    }
-
+    await supabase.from('tender_pricing_items').delete().eq('tender_id', tenderId)
     if (!items || items.length === 0) return { success: true }
 
-    // 2. Insert new items
     const payload = items.map(item => ({
       tender_id: tenderId,
       description: item.description,
@@ -144,15 +132,8 @@ export const tenderApi = {
       vat_percent: Number(item.vat_percent) || 15
     }))
 
-    // Added .select() to force Supabase to return the inserted rows
-    const { data, error } = await supabase.from('tender_pricing_items').insert(payload).select()
-    
-    if (error) {
-      console.error('Insert error:', error)
-      return { success: false, error }
-    }
-
-    return { success: true, data }
+    const { error } = await supabase.from('tender_pricing_items').insert(payload)
+    return { success: !error, error }
   },
 
   // ── SAVE COMPLIANCE ITEMS ──
