@@ -442,16 +442,39 @@ export default function QuotationDetail() {
       doc.text(`No: ${q.quotation_number || 'N/A'}`, rightMargin, y, { align: 'right' })
       y += 7
 
+      // ═══════════════════════════════════════════════
+      // META BLOCK — Date/Expiry/Status on line 1,
+      //              Client on its own line(s),
+      //              Created By on its own line(s),
+      //              then generous gap before the items table
+      // ═══════════════════════════════════════════════
       doc.setFontSize(8)
       doc.setFont('helvetica', 'normal')
       doc.setTextColor(51, 51, 51)
+
+      // Line 1 — Date | Expiry | Status (short fields, side by side is fine)
       doc.text(`Date: ${fmtDate(q.quotation_date)}`, leftMargin, y)
       doc.text(`Expiry: ${fmtDate(q.valid_until)}`, leftMargin + 60, y)
       doc.text(`Status: ${q.status?.replace('_', ' ')}`, leftMargin + 120, y)
-      y += 4
-      doc.text(`Client: ${q.client_name || q.clients?.company_name || 'N/A'}`, leftMargin, y)
-      // ✅ Shows the actual user who created it
-      doc.text(`Created By: ${createdBy}`, leftMargin + 60, y)
+      y += 5
+
+      // Line 2 — Client on its own line, wraps if long (never overlaps Created By)
+      const clientText = `Client: ${q.client_name || q.clients?.company_name || 'N/A'}`
+      const clientLines = doc.splitTextToSize(clientText, pageWidth)
+      clientLines.forEach((line) => {
+        doc.text(line, leftMargin, y)
+        y += 4
+      })
+
+      // Line 3 — Created By on its own line, wraps if long
+      const createdByText = `Created By: ${createdBy}`
+      const createdByLines = doc.splitTextToSize(createdByText, pageWidth)
+      createdByLines.forEach((line) => {
+        doc.text(line, leftMargin, y)
+        y += 4
+      })
+
+      // ✅ Extra breathing room so the "Description" column header has clear space
       y += 6
 
       doc.setDrawColor(200, 200, 200)
