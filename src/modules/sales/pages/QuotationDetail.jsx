@@ -443,39 +443,51 @@ export default function QuotationDetail() {
       y += 7
 
       // ═══════════════════════════════════════════════
-      // META BLOCK — Date/Expiry/Status on line 1,
-      //              Client on its own line(s),
-      //              Created By on its own line(s),
-      //              then generous gap before the items table
+      // META BLOCK
+      //   Line 1: Date | Expiry | Status
+      //   Line 2: Client (left, wraps)  |  Created By (right, under Status, wraps)
+      //   Each column constrained so long names never collide.
       // ═══════════════════════════════════════════════
       doc.setFontSize(8)
       doc.setFont('helvetica', 'normal')
       doc.setTextColor(51, 51, 51)
 
-      // Line 1 — Date | Expiry | Status (short fields, side by side is fine)
+      // Line 1 — Date | Expiry | Status
       doc.text(`Date: ${fmtDate(q.quotation_date)}`, leftMargin, y)
       doc.text(`Expiry: ${fmtDate(q.valid_until)}`, leftMargin + 60, y)
       doc.text(`Status: ${q.status?.replace('_', ' ')}`, leftMargin + 120, y)
       y += 5
 
-      // Line 2 — Client on its own line, wraps if long (never overlaps Created By)
-      const clientText = `Client: ${q.client_name || q.clients?.company_name || 'N/A'}`
-      const clientLines = doc.splitTextToSize(clientText, pageWidth)
+      // Line 2 — two-column layout
+      const statusX = leftMargin + 120                 // x = 135 — same x as Status
+      const clientMaxWidth = statusX - leftMargin - 5  // 115mm — leaves 5mm gutter
+      const createdByMaxWidth = rightMargin - statusX  // 60mm
+
+      const clientLines = doc.splitTextToSize(
+        `Client: ${q.client_name || q.clients?.company_name || 'N/A'}`,
+        clientMaxWidth
+      )
+      const createdByLines = doc.splitTextToSize(
+        `Created By: ${createdBy}`,
+        createdByMaxWidth
+      )
+
+      // Draw Client (left column)
+      let clientY = y
       clientLines.forEach((line) => {
-        doc.text(line, leftMargin, y)
-        y += 4
+        doc.text(line, leftMargin, clientY)
+        clientY += 4
       })
 
-      // Line 3 — Created By on its own line, wraps if long
-      const createdByText = `Created By: ${createdBy}`
-      const createdByLines = doc.splitTextToSize(createdByText, pageWidth)
+      // Draw Created By (right column, directly under Status)
+      let createdByY = y
       createdByLines.forEach((line) => {
-        doc.text(line, leftMargin, y)
-        y += 4
+        doc.text(line, statusX, createdByY)
+        createdByY += 4
       })
 
-      // ✅ Extra breathing room so the "Description" column header has clear space
-      y += 6
+      // Advance past whichever column is taller, plus breathing room
+      y = Math.max(clientY, createdByY) + 6
 
       doc.setDrawColor(200, 200, 200)
       doc.setLineWidth(0.2)
