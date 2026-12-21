@@ -101,11 +101,13 @@ export default function CreateTenderQuotation() {
         template_type: q.template_type || 'Government',
         quotation_date: q.quotation_date || '', valid_until: q.valid_until || '',
         rfq_reference: q.rfq_reference || '', tender_reference: q.tender_reference || '',
-        contract_duration: q.contract_duration || '', prepared_by: q.prepared_by_name || '',
+        contract_duration: q.contract_duration || '',
+        // ✅ FIX: read the same column we write to, with legacy fallback
+        prepared_by: q.prepared_by || q.prepared_by_name || '',
         status: q.status || 'draft', client_id: q.client_id || '', client_name: q.client_name || '',
         registration_number: q.registration_number || '', contact_person: q.contact_person || '',
         procurement_dept: q.procurement_dept || '', email: q.client_email || '', phone: q.client_phone || '',
-        billing_address: q.billing_address || '', service_address: q.client_address || '',
+        billing_address: q.billing_address || '', service_address: q.service_address || q.client_address || '',
         payment_terms: q.payment_terms || '50% Deposit, Balance on Completion',
         quotation_validity: q.quotation_validity || '30 Days',
         service_delivery_terms: q.service_delivery_terms || '',
@@ -239,10 +241,22 @@ export default function CreateTenderQuotation() {
     setSaving(true)
 
     const finalStatus = statusOverride || formData.status
+
+    // ✅ FIX: `email` and `phone` are form-only fields — they map to client_email /
+    //    client_phone below. Spreading them straight into the insert caused:
+    //    "Could not find the 'email' column of 'quotations' in the schema cache".
+    // eslint-disable-next-line no-unused-vars
+    const { email, phone, ...formFields } = formData
+
     const payload = {
-      ...formData,
-      client_email: formData.email, client_phone: formData.phone, client_address: formData.billing_address,
-      subtotal: subTotal, discount_amount: totalDiscount, tax_amount: totalVat, total_amount: grandTotal,
+      ...formFields,
+      client_email: formData.email,
+      client_phone: formData.phone,
+      client_address: formData.billing_address,
+      subtotal: subTotal,
+      discount_amount: totalDiscount,
+      tax_amount: totalVat,
+      total_amount: grandTotal,
       status: finalStatus
     }
 
@@ -289,7 +303,6 @@ export default function CreateTenderQuotation() {
       return
     }
 
-    // Smart filename: Tender_<quotation_number> if saved, otherwise Client_<date>
     const isTender = formData.template_type === 'Government'
     const filePrefix = isTender ? 'Tender' : 'Quotation'
     const fileRef = formData.quotation_number || formData.client_name.replace(/\s+/g, '_')
@@ -301,7 +314,7 @@ export default function CreateTenderQuotation() {
       image: { type: 'jpeg', quality: 0.98 },
       html2canvas: { scale: 2, useCORS: true, logging: false },
       jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' },
-      // ✅ FIX: 'avoid-all' would force all 28 Ts & Cs clauses onto one page (impossible).
+      // ✅ FIX: 'avoid-all' forced the whole 28-clause Ts & Cs onto one page.
       //    Now we only avoid breaking INSIDE a clause group (.tsc-group).
       pagebreak: { mode: ['css', 'legacy'], avoid: ['.tsc-group'] }
     }
