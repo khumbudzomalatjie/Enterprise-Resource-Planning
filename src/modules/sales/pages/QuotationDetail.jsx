@@ -4,9 +4,10 @@ import Navbar from '../../../components/Navbar'
 import useSalesStore from '../store/salesStore'
 import useThemeStore from '../../../store/themeStore'
 import { supabase } from '../../../lib/supabaseClient'
+import { TERMS_AND_CONDITIONS, COMMERCIAL_CONDITIONS, RESIDENTIAL_CONDITIONS } from '../components/QuotationPDF'
 import toast from 'react-hot-toast'
-import { 
-  FileText, Edit, ChevronRight, Sun, Moon, Sparkles, 
+import {
+  FileText, Edit, ChevronRight, Sun, Moon, Sparkles,
   User, Calendar, Building2, Phone, Mail, MapPin, Download,
   ArrowLeft, Briefcase
 } from 'lucide-react'
@@ -25,16 +26,6 @@ const COMPANY = {
   accountNumber: '1054498946',
   accountType: 'Transact',
 }
-
-const IMPORTANT_TERMS = [
-  '50% deposit required to secure booking.',
-  'Balance payable upon completion.',
-  'Payment methods: EFT and card. No cash.',
-  '24-hour notice required for cancellation.',
-  'Clients responsible for removing valuables.',
-  '100% satisfaction guaranteed.',
-  'Available for short and long-term tenders.',
-]
 
 async function getLogoBase64() {
   return new Promise((resolve) => {
@@ -75,30 +66,27 @@ export default function QuotationDetail() {
   const autoCreateJobIfNeeded = async () => {
     if (!selectedQuotation) return
     const q = selectedQuotation
-    
-    // Check if job already exists for this quotation
+
     const { data: existingJob } = await supabase
       .from('jobs')
       .select('id')
       .eq('quotation_id', q.id)
       .maybeSingle()
-    
+
     if (existingJob) {
-      // Job already exists - update quotation to converted
       if (q.status === 'accepted') {
         await supabase
           .from('quotations')
           .update({ status: 'converted', updated_at: new Date().toISOString() })
           .eq('id', q.id)
-        fetchQuotation(id) // Refresh data
+        fetchQuotation(id)
       }
       return
     }
-    
-    // No job exists - auto create one
+
     try {
       const { data: { user } } = await supabase.auth.getUser()
-      
+
       const jobData = {
         title: q.client_name ? `Service - ${q.client_name}` : `Job from ${q.quotation_number}`,
         description: q.notes || `Auto-created from accepted quotation ${q.quotation_number}`,
@@ -119,22 +107,21 @@ export default function QuotationDetail() {
         notes: `Auto-created from accepted quotation ${q.quotation_number}`,
         created_by: user?.id
       }
-      
+
       const { data: newJob, error: jobError } = await supabase
         .from('jobs')
         .insert([jobData])
         .select()
         .single()
-      
+
       if (!jobError && newJob) {
-        // Update quotation to converted
         await supabase
           .from('quotations')
           .update({ status: 'converted', updated_at: new Date().toISOString() })
           .eq('id', q.id)
-        
+
         toast.success(`Job ${newJob.job_number} auto-created! ✅`)
-        fetchQuotation(id) // Refresh data
+        fetchQuotation(id)
       }
     } catch (error) {
       console.error('Auto job creation error:', error)
@@ -145,14 +132,14 @@ export default function QuotationDetail() {
   const formatDate = (date) => date ? new Date(date).toLocaleDateString('en-ZA', { year: 'numeric', month: 'long', day: 'numeric' }) : 'N/A'
 
   const getStatusBadge = (status) => {
-    const b = { 
-      draft: 'bg-gray-100 text-gray-700 dark:bg-gray-700 dark:text-gray-300', 
-      sent: 'bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400', 
-      accepted: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400', 
-      rejected: 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400', 
-      expired: 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400', 
-      converted: 'bg-purple-100 text-purple-700 dark:bg-purple-900/30 dark:text-purple-400', 
-      cancelled: 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400' 
+    const b = {
+      draft: 'bg-gray-100 text-gray-700 dark:bg-gray-700 dark:text-gray-300',
+      sent: 'bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400',
+      accepted: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400',
+      rejected: 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400',
+      expired: 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400',
+      converted: 'bg-purple-100 text-purple-700 dark:bg-purple-900/30 dark:text-purple-400',
+      cancelled: 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400'
     }
     return b[status] || 'bg-gray-100'
   }
@@ -163,18 +150,17 @@ export default function QuotationDetail() {
   const handleConvertToJob = async () => {
     if (!selectedQuotation) return
     const q = selectedQuotation
-    
+
     try {
       toast.loading('Creating job from quotation...')
-      
+
       const { data: { user } } = await supabase.auth.getUser()
       if (!user) {
         toast.dismiss()
         toast.error('You must be logged in')
         return
       }
-      
-      // Get client info if client_id exists
+
       let clientInfo = {}
       if (q.client_id) {
         const { data: client } = await supabase
@@ -184,7 +170,7 @@ export default function QuotationDetail() {
           .single()
         if (client) clientInfo = client
       }
-      
+
       const jobData = {
         title: q.client_name ? `Service - ${q.client_name}` : `Job from ${q.quotation_number}`,
         description: q.notes || `Created from quotation ${q.quotation_number}`,
@@ -205,44 +191,30 @@ export default function QuotationDetail() {
         notes: `Auto-created from quotation ${q.quotation_number}. Client: ${q.client_name || 'N/A'}`,
         created_by: user.id
       }
-      
-      console.log('Creating job with data:', jobData)
-      
+
       const { data: newJob, error: jobError } = await supabase
         .from('jobs')
         .insert([jobData])
         .select()
         .single()
-      
+
       if (jobError) {
-        console.error('Job creation error:', jobError)
         toast.dismiss()
         toast.error('Failed to create job: ' + jobError.message)
         return
       }
-      
-      console.log('Job created:', newJob)
-      
-      // Update quotation status to converted
-      const { error: updateError } = await supabase
+
+      await supabase
         .from('quotations')
-        .update({ 
-          status: 'converted',
-          updated_at: new Date().toISOString()
-        })
+        .update({ status: 'converted', updated_at: new Date().toISOString() })
         .eq('id', q.id)
-      
-      if (updateError) {
-        console.error('Status update error:', updateError)
-      }
-      
+
       toast.dismiss()
       toast.success(`Job ${newJob.job_number} created! ✅`)
-      
+
       setTimeout(() => {
         navigate(`/operations/jobs/${newJob.id}`)
       }, 1000)
-      
     } catch (error) {
       console.error('Convert to job error:', error)
       toast.dismiss()
@@ -256,17 +228,17 @@ export default function QuotationDetail() {
   const handleConvertToJobAndInvoice = async () => {
     if (!selectedQuotation) return
     const q = selectedQuotation
-    
+
     try {
       toast.loading('Creating job and invoice...')
-      
+
       const { data: { user } } = await supabase.auth.getUser()
       if (!user) {
         toast.dismiss()
         toast.error('You must be logged in')
         return
       }
-      
+
       let clientInfo = {}
       if (q.client_id) {
         const { data: client } = await supabase
@@ -276,8 +248,7 @@ export default function QuotationDetail() {
           .single()
         if (client) clientInfo = client
       }
-      
-      // Create job
+
       const jobData = {
         title: q.client_name ? `Service - ${q.client_name}` : `Job from ${q.quotation_number}`,
         description: q.notes || `Created from quotation ${q.quotation_number}`,
@@ -298,20 +269,19 @@ export default function QuotationDetail() {
         notes: `Created from quotation ${q.quotation_number}`,
         created_by: user.id
       }
-      
+
       const { data: newJob, error: jobError } = await supabase
         .from('jobs')
         .insert([jobData])
         .select()
         .single()
-      
+
       if (jobError) {
         toast.dismiss()
         toast.error('Job creation failed: ' + jobError.message)
         return
       }
-      
-      // Create invoice
+
       const invoiceData = {
         client_id: q.client_id || null,
         client_name: q.client_name || clientInfo.company_name || '',
@@ -329,13 +299,13 @@ export default function QuotationDetail() {
         status: 'draft',
         notes: `Invoice for quotation ${q.quotation_number} - Job ${newJob.job_number}`
       }
-      
+
       const { data: newInvoice, error: invError } = await supabase
         .from('invoices')
         .insert([invoiceData])
         .select()
         .single()
-      
+
       if (!invError && newInvoice && q.quotation_items?.length > 0) {
         const invoiceItems = q.quotation_items.map((item, i) => ({
           invoice_id: newInvoice.id,
@@ -349,25 +319,23 @@ export default function QuotationDetail() {
         }))
         await supabase.from('invoice_items').insert(invoiceItems)
       }
-      
-      // Update quotation
+
       await supabase
         .from('quotations')
-        .update({ 
+        .update({
           status: 'converted',
           converted_to_invoice: true,
           invoice_id: newInvoice?.id || null,
           updated_at: new Date().toISOString()
         })
         .eq('id', q.id)
-      
+
       toast.dismiss()
       toast.success(`Job ${newJob.job_number} + Invoice created! ✅`)
-      
+
       setTimeout(() => {
         navigate(`/operations/jobs/${newJob.id}`)
       }, 1000)
-      
     } catch (error) {
       console.error('Convert error:', error)
       toast.dismiss()
@@ -375,26 +343,30 @@ export default function QuotationDetail() {
     }
   }
 
+  // ═══════════════════════════════════════════════
+  // DOWNLOAD PDF — now with full 28-clause Ts & Cs
+  // ═══════════════════════════════════════════════
   const handleDownloadPDF = async () => {
     if (!selectedQuotation) return
     const q = selectedQuotation
-    
+
     try {
       toast.loading('Generating PDF...')
-      
+
       const logoBase64 = await getLogoBase64()
-      
+
       const { default: jsPDF } = await import('jspdf')
       const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' })
-      
+
       const fmt = (a) => (Number(a) || 0).toLocaleString('en-ZA', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
       const fmtDate = (d) => d ? new Date(d).toLocaleDateString('en-ZA', { day: 'numeric', month: 'long', year: 'numeric' }) : ''
-      
+
       let y = 12
       const leftMargin = 15
       const rightMargin = 195
       const pageWidth = 180
-      
+
+      // ── HEADER ──
       if (logoBase64) {
         doc.addImage(logoBase64, 'PNG', leftMargin, y, 18, 18)
         doc.setFontSize(18)
@@ -417,28 +389,28 @@ export default function QuotationDetail() {
         doc.setTextColor(85, 85, 85)
         doc.text(`${COMPANY.tagline} | ${COMPANY.address}`, leftMargin, y)
       }
-      
+
       y += 4
       doc.text(`Tel: ${COMPANY.phone} | Email: ${COMPANY.email} | Web: ${COMPANY.website}`, logoBase64 ? leftMargin + 22 : leftMargin, y)
       y += 4
       doc.text(`Tax Reg: ${COMPANY.taxRegNumber} | Tax Ref: ${COMPANY.taxRefNumber}`, logoBase64 ? leftMargin + 22 : leftMargin, y)
       y += 5
-      
+
       doc.setDrawColor(27, 80, 128)
       doc.setLineWidth(0.5)
       doc.line(leftMargin, y, rightMargin, y)
       y += 6
-      
+
       doc.setFontSize(20)
       doc.setFont('helvetica', 'bold')
       doc.setTextColor(13, 45, 74)
-      doc.text('QUOTATION', leftMargin, y)
+      doc.text(q.template_type === 'Government' ? 'TENDER QUOTATION' : 'QUOTATION', leftMargin, y)
       doc.setFontSize(10)
       doc.setFont('helvetica', 'bold')
       doc.setTextColor(27, 80, 128)
       doc.text(`No: ${q.quotation_number || 'N/A'}`, rightMargin, y, { align: 'right' })
       y += 7
-      
+
       doc.setFontSize(8)
       doc.setFont('helvetica', 'normal')
       doc.setTextColor(51, 51, 51)
@@ -449,14 +421,15 @@ export default function QuotationDetail() {
       doc.text(`Client: ${q.client_name || q.clients?.company_name || 'N/A'}`, leftMargin, y)
       doc.text(`Created By: ${q.created_by_name || 'N/A'}`, leftMargin + 60, y)
       y += 6
-      
+
       doc.setDrawColor(200, 200, 200)
       doc.setLineWidth(0.2)
       doc.line(leftMargin, y, rightMargin, y)
       y += 5
-      
+
+      // ── ITEMS ──
       const items = q.quotation_items || []
-      
+
       doc.setFontSize(8)
       doc.setFont('helvetica', 'bold')
       doc.setTextColor(255, 255, 255)
@@ -468,10 +441,10 @@ export default function QuotationDetail() {
       doc.text('Unit Price', leftMargin + 130, y)
       doc.text('Total', rightMargin, y, { align: 'right' })
       y += 6
-      
+
       doc.setFont('helvetica', 'normal')
       doc.setTextColor(26, 26, 26)
-      
+
       if (items.length > 0) {
         items.forEach((item, i) => {
           if (y > 240) { doc.addPage(); y = 15 }
@@ -492,26 +465,27 @@ export default function QuotationDetail() {
         doc.text('No items added', leftMargin + 60, y)
         y += 5
       }
-      
+
       y += 3
-      
+
+      // ── TOTALS ──
       const st = items.reduce((s, i) => s + (Number(i.quantity) || 0) * (Number(i.unit_price) || 0), 0)
       const disc = Number(q.discount_amount) || 0
       const vat = Number(q.tax_amount) || st * 0.15
       const total = Number(q.total_amount) || st - disc + vat
-      
+
       doc.setDrawColor(200, 200, 200)
       doc.setLineWidth(0.3)
       const totalsHeight = disc > 0 ? 24 : 20
       doc.rect(leftMargin + 90, y - 4, pageWidth - 90, totalsHeight)
-      
+
       doc.setFontSize(8)
       doc.setFont('helvetica', 'normal')
       doc.setTextColor(51, 51, 51)
       doc.text('Subtotal:', leftMargin + 95, y)
       doc.text(`R ${fmt(st)}`, rightMargin - 2, y, { align: 'right' })
       y += 4
-      
+
       if (disc > 0) {
         doc.text('Discount:', leftMargin + 95, y)
         doc.setTextColor(200, 50, 50)
@@ -519,11 +493,11 @@ export default function QuotationDetail() {
         doc.setTextColor(51, 51, 51)
         y += 4
       }
-      
+
       doc.text('VAT (15%):', leftMargin + 95, y)
       doc.text(`R ${fmt(vat)}`, rightMargin - 2, y, { align: 'right' })
       y += 4
-      
+
       doc.setFillColor(234, 241, 248)
       doc.rect(leftMargin + 90, y - 4, pageWidth - 90, 8, 'F')
       doc.setFontSize(11)
@@ -532,7 +506,8 @@ export default function QuotationDetail() {
       doc.text('GRAND TOTAL:', leftMargin + 95, y + 1)
       doc.text(`R ${fmt(total)}`, rightMargin - 2, y + 1, { align: 'right' })
       y += 10
-      
+
+      // ── NOTES ──
       if (q.notes) {
         doc.setFontSize(9)
         doc.setFont('helvetica', 'bold')
@@ -542,21 +517,28 @@ export default function QuotationDetail() {
         doc.setFontSize(8)
         doc.setFont('helvetica', 'normal')
         doc.setTextColor(51, 51, 51)
-        doc.text(q.notes.substring(0, 100), leftMargin, y)
-        y += 6
+        const noteLines = doc.splitTextToSize(q.notes, pageWidth)
+        noteLines.forEach((line) => {
+          if (y > 280) { doc.addPage(); y = 15 }
+          doc.text(line, leftMargin, y)
+          y += 3.5
+        })
+        y += 3
       }
-      
+
+      // ── BANKING DETAILS ──
+      if (y > 250) { doc.addPage(); y = 15 }
       doc.setDrawColor(200, 200, 200)
       doc.setLineWidth(0.2)
       doc.line(leftMargin, y, rightMargin, y)
       y += 3
-      
+
       doc.setFontSize(9)
       doc.setFont('helvetica', 'bold')
       doc.setTextColor(27, 80, 128)
       doc.text('Banking Details', leftMargin, y)
       y += 5
-      
+
       doc.setFontSize(8)
       doc.setFont('helvetica', 'normal')
       doc.setTextColor(51, 51, 51)
@@ -568,41 +550,115 @@ export default function QuotationDetail() {
       y += 4
       doc.text(`Reference: ${q.quotation_number}`, leftMargin, y)
       y += 6
-      
+
+      // ═══════════════════════════════════════════════
+      // FULL TERMS & CONDITIONS (28 clauses)
+      // ═══════════════════════════════════════════════
       doc.setDrawColor(200, 200, 200)
       doc.setLineWidth(0.2)
       doc.line(leftMargin, y, rightMargin, y)
-      y += 3
-      
-      doc.setFontSize(9)
-      doc.setFont('helvetica', 'bold')
-      doc.setTextColor(27, 80, 128)
-      doc.text('Terms & Conditions', leftMargin, y)
-      y += 5
-      
+      y += 4
+
+      const drawBanner = (text) => {
+        if (y > 265) { doc.addPage(); y = 20 }
+        doc.setFillColor(13, 45, 74)
+        doc.rect(leftMargin, y - 3, pageWidth, 5, 'F')
+        doc.setFontSize(9)
+        doc.setFont('helvetica', 'bold')
+        doc.setTextColor(255, 255, 255)
+        doc.text(text, 105, y, { align: 'center' })
+        y += 7
+      }
+
+      const drawSections = (sections) => {
+        sections.forEach((section) => {
+          if (y > 268) { doc.addPage(); y = 20 }
+          doc.setFontSize(8)
+          doc.setFont('helvetica', 'bold')
+          doc.setTextColor(27, 80, 128)
+          doc.text(`${section.num}. ${section.title}`, leftMargin, y)
+          y += 3.5
+
+          doc.setFontSize(7)
+          doc.setFont('helvetica', 'normal')
+          doc.setTextColor(60, 60, 60)
+
+          section.clauses.forEach((clause) => {
+            const lines = doc.splitTextToSize(clause, pageWidth - 4)
+            lines.forEach((line) => {
+              if (y > 282) { doc.addPage(); y = 20 }
+              doc.text(line, leftMargin + 2, y)
+              y += 3
+            })
+            y += 0.5
+          })
+          y += 2
+        })
+      }
+
+      drawBanner('TERMS AND CONDITIONS OF QUOTATION')
       doc.setFontSize(7)
-      doc.setFont('helvetica', 'normal')
-      doc.setTextColor(80, 80, 80)
-      
-      IMPORTANT_TERMS.forEach((term, i) => {
-        if (y > 280) { doc.addPage(); y = 15 }
-        doc.text(`${i + 1}. ${term}`, leftMargin, y)
-        y += 3.5
-      })
-      
-      y += 2
-      
-      doc.setFontSize(7)
-      doc.setFont('helvetica', 'normal')
+      doc.setFont('helvetica', 'italic')
       doc.setTextColor(136, 136, 136)
-      doc.text(`${COMPANY.website} | ${COMPANY.email} | ${COMPANY.phone}`, 105, 288, { align: 'center' })
-      doc.text('Page 1 of 1', 105, 292, { align: 'center' })
-      
+      doc.text('Innovation Without End', 105, y, { align: 'center' })
+      y += 4
+      drawSections(TERMS_AND_CONDITIONS)
+
+      drawBanner('COMMERCIAL CLEANING CONTRACT – SPECIAL CONDITIONS')
+      drawSections(COMMERCIAL_CONDITIONS)
+
+      // Residential only for non-Government quotes
+      if (q.template_type !== 'Government') {
+        drawBanner('RESIDENTIAL CLEANING – SPECIAL CONDITIONS')
+        drawSections(RESIDENTIAL_CONDITIONS)
+      }
+
+      // ── SIGNATURE BLOCK ──
+      if (y > 230) { doc.addPage(); y = 20 }
+      doc.setDrawColor(13, 45, 74)
+      doc.setLineWidth(0.4)
+      doc.line(leftMargin, y, rightMargin, y)
+      y += 5
+
+      doc.setFontSize(8)
+      doc.setFont('helvetica', 'bold')
+      doc.setTextColor(13, 45, 74)
+      doc.text('DECLARATION: I/We hereby confirm that the prices quoted are correct and that we have the capacity to deliver the requested services.', leftMargin, y)
+      y += 12
+
+      doc.setFontSize(8)
+      doc.setFont('helvetica', 'normal')
+      doc.setTextColor(51, 51, 51)
+      doc.setDrawColor(51, 51, 51)
+      doc.setLineWidth(0.2)
+
+      // left signature
+      doc.line(leftMargin, y + 10, leftMargin + 70, y + 10)
+      doc.text(`Authorised Signature (For: ${COMPANY.name})`, leftMargin, y + 14)
+      doc.setFontSize(7)
+      doc.text('Date: ____________________', leftMargin, y + 18)
+
+      // right signature
+      doc.line(leftMargin + 100, y + 10, rightMargin, y + 10)
+      doc.text('Client Acceptance Signature', leftMargin + 100, y + 14)
+      doc.setFontSize(7)
+      doc.text('Date: ____________________', leftMargin + 100, y + 18)
+
+      // ── FOOTER on every page ──
+      const pageCount = doc.internal.getNumberOfPages()
+      for (let i = 1; i <= pageCount; i++) {
+        doc.setPage(i)
+        doc.setFontSize(7)
+        doc.setFont('helvetica', 'normal')
+        doc.setTextColor(136, 136, 136)
+        doc.text(`${COMPANY.website} | ${COMPANY.email} | ${COMPANY.phone}`, 105, 288, { align: 'center' })
+        doc.text(`Page ${i} of ${pageCount}`, 105, 292, { align: 'center' })
+      }
+
       doc.save(`Quotation_${q.quotation_number || 'quote'}.pdf`)
-      
+
       toast.dismiss()
       toast.success('PDF downloaded! 📄')
-      
     } catch (error) {
       console.error('PDF Error:', error)
       toast.dismiss()
@@ -671,18 +727,18 @@ export default function QuotationDetail() {
               <Download className="w-4 h-4" />Download PDF
             </button>
             {(q.status === 'draft' || q.status === 'sent') && (
-              <button onClick={() => navigate(`/sales/quotations/${q.id}/edit`)} 
+              <button onClick={() => navigate(`/sales/quotations/${q.id}/edit`)}
                 className="neu-raised neu-btn px-4 py-2 rounded-xl bg-emerald-600 text-white hover:bg-emerald-700 flex items-center gap-2">
                 <Edit className="w-4 h-4" />Edit
               </button>
             )}
             {q.status === 'accepted' && (
               <>
-                <button onClick={handleConvertToJob} 
+                <button onClick={handleConvertToJob}
                   className="neu-raised neu-btn px-4 py-2 rounded-xl bg-orange-600 text-white hover:bg-orange-700 flex items-center gap-2">
                   <Briefcase className="w-4 h-4" />Create Job
                 </button>
-                <button onClick={handleConvertToJobAndInvoice} 
+                <button onClick={handleConvertToJobAndInvoice}
                   className="neu-raised neu-btn px-4 py-2 rounded-xl bg-purple-600 text-white hover:bg-purple-700 flex items-center gap-2">
                   <Briefcase className="w-4 h-4" />Job + Invoice
                 </button>
@@ -701,7 +757,7 @@ export default function QuotationDetail() {
         <div className="neu-raised rounded-3xl p-6 mb-6"><h2 className="text-lg font-bold mb-3 flex items-center gap-2"><Building2 className="w-5 h-5 text-emerald-600" />Client Details</h2><div className="grid grid-cols-1 md:grid-cols-2 gap-3"><p className="flex items-center gap-2"><Building2 className="w-4 h-4 text-slate-400" /><b>{q.client_name || q.clients?.company_name || 'N/A'}</b></p><p className="flex items-center gap-2"><Phone className="w-4 h-4 text-slate-400" />{q.client_phone || q.clients?.phone || 'N/A'}</p><p className="flex items-center gap-2"><Mail className="w-4 h-4 text-slate-400" />{q.client_email || q.clients?.email || 'N/A'}</p><p className="flex items-center gap-2"><MapPin className="w-4 h-4 text-slate-400" />{q.client_address || 'N/A'}</p></div></div>
 
         <div className="neu-raised rounded-3xl p-6 mb-6"><h2 className="text-lg font-bold mb-3">Items / Services</h2>
-          {items.length > 0 ? <table className="w-full text-sm"><thead><tr className="border-b"><th className="text-left py-2">#</th><th className="text-left py-2">Description</th><th className="text-center py-2">Qty</th><th className="text-center py-2">Unit</th><th className="text-right py-2">Unit Price</th><th className="text-right py-2">Total</th></tr></thead><tbody>{items.map((item, i) => (<tr key={i} className="border-b"><td className="py-2">{i+1}</td><td className="py-2">{item.description}</td><td className="py-2 text-center">{item.quantity}</td><td className="py-2 text-center">{item.unit||'each'}</td><td className="py-2 text-right">{formatCurrency(item.unit_price)}</td><td className="py-2 text-right font-medium">{formatCurrency((item.quantity||0)*(item.unit_price||0))}</td></tr>))}</tbody></table> : <p className="text-slate-500 text-center py-4">No items</p>}
+          {items.length > 0 ? <table className="w-full text-sm"><thead><tr className="border-b"><th className="text-left py-2">#</th><th className="text-left py-2">Description</th><th className="text-center py-2">Qty</th><th className="text-center py-2">Unit</th><th className="text-right py-2">Unit Price</th><th className="text-right py-2">Total</th></tr></thead><tbody>{items.map((item, i) => (<tr key={i} className="border-b"><td className="py-2">{i + 1}</td><td className="py-2">{item.description}</td><td className="py-2 text-center">{item.quantity}</td><td className="py-2 text-center">{item.unit || 'each'}</td><td className="py-2 text-right">{formatCurrency(item.unit_price)}</td><td className="py-2 text-right font-medium">{formatCurrency((item.quantity || 0) * (item.unit_price || 0))}</td></tr>))}</tbody></table> : <p className="text-slate-500 text-center py-4">No items</p>}
           <div className="flex justify-end mt-4"><div className="w-56 space-y-2"><div className="flex justify-between text-sm"><span>Subtotal:</span><span>{formatCurrency(q.subtotal || 0)}</span></div><div className="flex justify-between text-sm"><span>Discount:</span><span className="text-red-500">-{formatCurrency(q.discount_amount || 0)}</span></div><div className="flex justify-between text-sm"><span>VAT:</span><span>{formatCurrency(q.tax_amount || 0)}</span></div><div className="flex justify-between font-bold text-lg pt-2 border-t"><span>Grand Total:</span><span className="text-emerald-600">{formatCurrency(q.total_amount || 0)}</span></div></div></div>
         </div>
 
