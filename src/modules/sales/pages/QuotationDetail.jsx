@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import Navbar from '../../../components/Navbar'
 import useSalesStore from '../store/salesStore'
@@ -44,15 +44,43 @@ async function getLogoBase64() {
   })
 }
 
+// ✅ Resolve the user who created the quotation:
+//    created_by_name → prepared_by → profiles.full_name via created_by uuid
+async function resolveCreatorName(q) {
+  if (!q) return 'N/A'
+  let name = q.created_by_name || q.prepared_by || ''
+  if (!name && q.created_by) {
+    const { data, error } = await supabase
+      .from('profiles')
+      .select('full_name')
+      .eq('id', q.created_by)
+      .single()
+    if (!error && data?.full_name) name = data.full_name
+  }
+  return name || 'N/A'
+}
+
 export default function QuotationDetail() {
   const { id } = useParams()
   const { selectedQuotation, fetchQuotation, loading } = useSalesStore()
   const { isDark, toggleTheme } = useThemeStore()
   const navigate = useNavigate()
 
+  // ✅ Resolved creator name for the page header ("Created by ...")
+  const [creatorName, setCreatorName] = useState('')
+
   useEffect(() => {
     if (id) fetchQuotation(id)
   }, [id])
+
+  // Resolve creator name whenever the quotation changes
+  useEffect(() => {
+    let active = true
+    resolveCreatorName(selectedQuotation).then((n) => {
+      if (active) setCreatorName(n)
+    })
+    return () => { active = false }
+  }, [selectedQuotation])
 
   // ═══════════════════════════════════════════════
   // AUTO-CREATE JOB WHEN VIEWING ACCEPTED QUOTATION
@@ -344,7 +372,7 @@ export default function QuotationDetail() {
   }
 
   // ═══════════════════════════════════════════════
-  // DOWNLOAD PDF — now with full 28-clause Ts & Cs
+  // DOWNLOAD PDF — full 28-clause Ts & Cs, page break after banking
   // ═══════════════════════════════════════════════
   const handleDownloadPDF = async () => {
     if (!selectedQuotation) return
@@ -354,6 +382,8 @@ export default function QuotationDetail() {
       toast.loading('Generating PDF...')
 
       const logoBase64 = await getLogoBase64()
+      // ✅ Resolve creator name for the PDF
+      const createdBy = await resolveCreatorName(q)
 
       const { default: jsPDF } = await import('jspdf')
       const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' })
@@ -401,10 +431,11 @@ export default function QuotationDetail() {
       doc.line(leftMargin, y, rightMargin, y)
       y += 6
 
+      // ✅ Always "QUOTATION" — tender label removed
       doc.setFontSize(20)
       doc.setFont('helvetica', 'bold')
       doc.setTextColor(13, 45, 74)
-      doc.text(q.template_type === 'Government' ? 'TENDER QUOTATION' : 'QUOTATION', leftMargin, y)
+      doc.text('QUOTATION', leftMargin, y)
       doc.setFontSize(10)
       doc.setFont('helvetica', 'bold')
       doc.setTextColor(27, 80, 128)
@@ -419,7 +450,8 @@ export default function QuotationDetail() {
       doc.text(`Status: ${q.status?.replace('_', ' ')}`, leftMargin + 120, y)
       y += 4
       doc.text(`Client: ${q.client_name || q.clients?.company_name || 'N/A'}`, leftMargin, y)
-      doc.text(`Created By: ${q.created_by_name || 'N/A'}`, leftMargin + 60, y)
+      // ✅ Shows the actual user who created it
+      doc.text(`Created By: ${createdBy}`, leftMargin + 60, y)
       y += 6
 
       doc.setDrawColor(200, 200, 200)
@@ -551,14 +583,13 @@ export default function QuotationDetail() {
       doc.text(`Reference: ${q.quotation_number}`, leftMargin, y)
       y += 6
 
+      // ✅ PAGE 1 ENDS AFTER BANKING DETAILS — Ts & Cs start on a fresh page
+      doc.addPage()
+      y = 20
+
       // ═══════════════════════════════════════════════
       // FULL TERMS & CONDITIONS (28 clauses)
       // ═══════════════════════════════════════════════
-      doc.setDrawColor(200, 200, 200)
-      doc.setLineWidth(0.2)
-      doc.line(leftMargin, y, rightMargin, y)
-      y += 4
-
       const drawBanner = (text) => {
         if (y > 265) { doc.addPage(); y = 20 }
         doc.setFillColor(13, 45, 74)
@@ -607,7 +638,6 @@ export default function QuotationDetail() {
       drawBanner('COMMERCIAL CLEANING CONTRACT – SPECIAL CONDITIONS')
       drawSections(COMMERCIAL_CONDITIONS)
 
-      // Residential only for non-Government quotes
       if (q.template_type !== 'Government') {
         drawBanner('RESIDENTIAL CLEANING – SPECIAL CONDITIONS')
         drawSections(RESIDENTIAL_CONDITIONS)
@@ -632,13 +662,11 @@ export default function QuotationDetail() {
       doc.setDrawColor(51, 51, 51)
       doc.setLineWidth(0.2)
 
-      // left signature
       doc.line(leftMargin, y + 10, leftMargin + 70, y + 10)
       doc.text(`Authorised Signature (For: ${COMPANY.name})`, leftMargin, y + 14)
       doc.setFontSize(7)
       doc.text('Date: ____________________', leftMargin, y + 18)
 
-      // right signature
       doc.line(leftMargin + 100, y + 10, rightMargin, y + 10)
       doc.text('Client Acceptance Signature', leftMargin + 100, y + 14)
       doc.setFontSize(7)
@@ -719,7 +747,7 @@ export default function QuotationDetail() {
               </span>
             </h1>
             <p className="text-slate-500 mt-1">
-              Created by {q.created_by_name || 'Unknown'} on {formatDate(q.quotation_date || q.created_at)}
+              Created by {creatorName || q.created_by_name || q.prepared_by || 'Unknown'} on {formatDate(q.quotation_date || q.created_at)}
             </p>
           </div>
           <div className="flex gap-2">
@@ -750,7 +778,7 @@ export default function QuotationDetail() {
         <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
           <div className="neu-raised rounded-2xl p-4 text-center"><p className="text-xs text-slate-500">Date</p><p className="font-semibold flex items-center justify-center gap-1"><Calendar className="w-4 h-4" />{formatDate(q.quotation_date)}</p></div>
           <div className="neu-raised rounded-2xl p-4 text-center"><p className="text-xs text-slate-500">Expiry</p><p className="font-semibold">{formatDate(q.valid_until)}</p></div>
-          <div className="neu-raised rounded-2xl p-4 text-center"><p className="text-xs text-slate-500">Created By</p><p className="font-semibold flex items-center justify-center gap-1"><User className="w-4 h-4" />{q.created_by_name || 'N/A'}</p></div>
+          <div className="neu-raised rounded-2xl p-4 text-center"><p className="text-xs text-slate-500">Created By</p><p className="font-semibold flex items-center justify-center gap-1"><User className="w-4 h-4" />{creatorName || q.created_by_name || q.prepared_by || 'N/A'}</p></div>
           <div className="neu-raised rounded-2xl p-4 text-center"><p className="text-xs text-slate-500">Total</p><p className="font-bold text-emerald-600 text-lg">{formatCurrency(q.total_amount)}</p></div>
         </div>
 
