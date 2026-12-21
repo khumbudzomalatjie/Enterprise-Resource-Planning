@@ -11,7 +11,7 @@ import QuotationPDF from '../components/QuotationPDF'
 import toast from 'react-hot-toast'
 import {
   FileText, Plus, Trash2, ChevronRight, ChevronLeft,
-  Save, Building2, MapPin, List, DollarSign, FileCheck, 
+  Save, Building2, MapPin, List, DollarSign, FileCheck,
   CheckCircle2, Calculator, Upload, Eye, Send, ShieldCheck
 } from 'lucide-react'
 
@@ -50,7 +50,7 @@ export default function CreateTenderQuotation() {
     valid_until: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
     rfq_reference: '', tender_reference: '', contract_duration: '',
     prepared_by: '', status: 'draft',
-    
+
     client_id: '', client_name: '', registration_number: '',
     contact_person: '', procurement_dept: '', email: '', phone: '',
     billing_address: '', service_address: '',
@@ -122,12 +122,12 @@ export default function CreateTenderQuotation() {
 
   // ── HANDLERS ──
   const handleFormChange = (e) => setFormData({ ...formData, [e.target.name]: e.target.value })
-  
+
   const handleClientSelect = (e) => {
     const cid = e.target.value
     const client = clients.find(c => c.id === cid)
-    setFormData({ 
-      ...formData, client_id: cid, 
+    setFormData({
+      ...formData, client_id: cid,
       client_name: client ? client.company_name : formData.client_name,
       email: client ? client.email : formData.email,
       phone: client ? client.phone : formData.phone,
@@ -166,7 +166,7 @@ export default function CreateTenderQuotation() {
     try {
       const fileExt = file.name.split('.').pop()
       const fileName = `quotation-docs/${Date.now()}-${docType.replace(/\s+/g, '_')}.${fileExt}`
-      
+
       const { error: uploadError } = await supabase.storage.from('documents').upload(fileName, file)
       if (uploadError) throw uploadError
 
@@ -237,7 +237,7 @@ export default function CreateTenderQuotation() {
   const handleSave = async (statusOverride = null) => {
     if (!formData.client_name) { toast.error('Client Name is required.'); return }
     setSaving(true)
-    
+
     const finalStatus = statusOverride || formData.status
     const payload = {
       ...formData,
@@ -253,7 +253,7 @@ export default function CreateTenderQuotation() {
       total_cost: (Number(c.quantity) || 0) * (Number(c.unit_cost) || 0),
       profit_margin_percent: profitPercent,
       cost_type: profitType,
-      selling_price: profitType === 'Markup' 
+      selling_price: profitType === 'Markup'
         ? (Number(c.quantity) || 0) * (Number(c.unit_cost) || 0) * (1 + (profitPercent / 100))
         : (Number(c.quantity) || 0) * (Number(c.unit_cost) || 0) / (1 - (profitPercent / 100))
     }))
@@ -264,7 +264,7 @@ export default function CreateTenderQuotation() {
     } else {
       result = await createQuotation(payload, items, cleanCostings, sites, complianceDocs)
     }
-    
+
     setSaving(false)
     if (result.success) {
       toast.success(statusOverride === 'pending_approval' ? 'Submitted for Approval!' : 'Draft saved successfully!')
@@ -274,31 +274,43 @@ export default function CreateTenderQuotation() {
     }
   }
 
+  // ═══════════════════════════════════════════════════════════════
+  // PDF DOWNLOAD — pagebreak fix so Ts & Cs clauses stay intact
+  // ═══════════════════════════════════════════════════════════════
   const handleDownloadPDF = async () => {
     if (!formData.client_name) { toast.error('Client Name is required to generate a PDF.'); return }
-    
+
     setDownloading(true)
     const element = document.getElementById(`pdf-content-preview`)
-    
+
     if (!element) {
       toast.error('PDF content not rendered yet. Please try again.')
       setDownloading(false)
       return
     }
 
+    // Smart filename: Tender_<quotation_number> if saved, otherwise Client_<date>
+    const isTender = formData.template_type === 'Government'
+    const filePrefix = isTender ? 'Tender' : 'Quotation'
+    const fileRef = formData.quotation_number || formData.client_name.replace(/\s+/g, '_')
+    const filename = `${filePrefix}_${fileRef}_${new Date().toISOString().split('T')[0]}.pdf`
+
     const opt = {
       margin: 0,
-      filename: `Quotation_${formData.client_name.replace(/\s+/g, '_')}_${new Date().toISOString().split('T')[0]}.pdf`,
+      filename,
       image: { type: 'jpeg', quality: 0.98 },
-      html2canvas: { scale: 2, useCORS: true },
+      html2canvas: { scale: 2, useCORS: true, logging: false },
       jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' },
-      pagebreak: { mode: ['avoid-all', 'css', 'legacy'] }
+      // ✅ FIX: 'avoid-all' would force all 28 Ts & Cs clauses onto one page (impossible).
+      //    Now we only avoid breaking INSIDE a clause group (.tsc-group).
+      pagebreak: { mode: ['css', 'legacy'], avoid: ['.tsc-group'] }
     }
 
     try {
       await html2pdf().set(opt).from(element).save()
       toast.success('PDF Downloaded!')
     } catch (err) {
+      console.error('PDF error:', err)
       toast.error('Failed to generate PDF.')
     } finally {
       setDownloading(false)
@@ -311,7 +323,7 @@ export default function CreateTenderQuotation() {
     <div className={`min-h-screen bg-slate-50 dark:bg-slate-900 font-['Inter'] ${isDark ? 'dark' : ''}`}>
       <Navbar />
       <main className="max-w-6xl mx-auto px-4 pt-8 pb-16">
-        
+
         {/* HEADER */}
         <div className="flex items-center justify-between mb-6">
           <div>
@@ -346,7 +358,7 @@ export default function CreateTenderQuotation() {
         {/* STEP CONTENT */}
         <div className="neu-raised rounded-3xl p-6 md:p-8 bg-white dark:bg-slate-800 min-h-[500px]">
           <AnimatePresence mode="wait">
-            
+
             {/* STEP 1: QUOTATION INFO */}
             {currentStep === 1 && (
               <motion.div key="step1" initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }} className="space-y-6">
@@ -434,12 +446,12 @@ export default function CreateTenderQuotation() {
                   <h2 className="text-xl font-bold text-slate-800 dark:text-white">Site Information</h2>
                   <button onClick={addSite} className="text-sm font-semibold text-emerald-600 flex items-center gap-1 hover:text-emerald-700"><Plus className="w-4 h-4" /> Add Site</button>
                 </div>
-                
+
                 {sites.map((site, index) => (
                   <div key={index} className="p-5 bg-slate-50 dark:bg-slate-700/30 rounded-2xl border border-slate-200 dark:border-slate-700 relative">
                     <button onClick={() => removeSite(index)} className="absolute top-4 right-4 text-red-500 hover:text-red-700"><Trash2 className="w-5 h-5" /></button>
                     <h3 className="font-bold text-sm mb-4">Site {index + 1}</h3>
-                    
+
                     <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-4">
                       <div className="md:col-span-2">
                         <label className="text-xs text-slate-500 mb-1 block">Site Name</label>
@@ -609,7 +621,7 @@ export default function CreateTenderQuotation() {
                     <div className="flex justify-between text-sm mb-2"><span className="text-slate-500">Total Direct Cost:</span><span className="font-bold text-red-600">R {totalDirectCost.toFixed(2)}</span></div>
                     <div className="flex justify-between text-sm mb-2"><span className="text-slate-500">Profit ({profitPercent}% {profitType}):</span><span className="font-bold text-blue-600">R {(calculatedSellingPrice - totalDirectCost).toFixed(2)}</span></div>
                     <div className="flex justify-between text-lg font-bold pt-2 border-t dark:border-slate-600"><span>Selling Price:</span><span className="text-emerald-600">R {calculatedSellingPrice.toFixed(2)}</span></div>
-                    
+
                     <button onClick={applyCostingToItems} className="w-full mt-4 py-2 bg-blue-600 text-white rounded-lg font-bold hover:bg-blue-700 transition-colors">
                       Apply to Service Items
                     </button>
@@ -660,15 +672,15 @@ export default function CreateTenderQuotation() {
                 <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
                   {COMPLIANCE_TYPES.map(docType => (
                     <div key={docType} className="relative">
-                      <input 
-                        type="file" 
-                        id={`doc-${docType}`} 
-                        className="hidden" 
-                        onChange={(e) => handleDocUpload(e, docType)} 
+                      <input
+                        type="file"
+                        id={`doc-${docType}`}
+                        className="hidden"
+                        onChange={(e) => handleDocUpload(e, docType)}
                         disabled={uploadingDoc}
                       />
-                      <label 
-                        htmlFor={`doc-${docType}`} 
+                      <label
+                        htmlFor={`doc-${docType}`}
                         className="cursor-pointer flex flex-col items-center justify-center p-4 border-2 border-dashed border-slate-300 dark:border-slate-600 rounded-xl hover:border-emerald-500 hover:bg-emerald-50 dark:hover:bg-emerald-900/10 transition-colors text-center h-24"
                       >
                         <Upload className="w-5 h-5 text-slate-400 mb-1" />
@@ -708,9 +720,9 @@ export default function CreateTenderQuotation() {
                     <h2 className="text-xl font-bold text-slate-800 dark:text-white flex items-center gap-2"><Eye className="w-5 h-5 text-emerald-600" /> Quotation Preview</h2>
                     <p className="text-xs text-slate-500">Review the summary below. You can download the PDF directly.</p>
                   </div>
-                  <button 
-                    onClick={handleDownloadPDF} 
-                    disabled={downloading} 
+                  <button
+                    onClick={handleDownloadPDF}
+                    disabled={downloading}
                     className="px-6 py-2 rounded-xl bg-emerald-600 text-white font-bold flex items-center gap-2 hover:bg-emerald-700 disabled:opacity-50"
                   >
                     <FileCheck className="w-4 h-4" /> {downloading ? 'Generating...' : 'Download PDF'}
@@ -719,27 +731,27 @@ export default function CreateTenderQuotation() {
 
                 <div className="bg-white text-black p-8 rounded-xl shadow-inner border border-slate-200 dark:border-slate-700 overflow-x-auto">
                   <div className="min-w-[800px]">
-                    <QuotationPDF 
-                      quotation={formData} 
-                      items={items} 
-                      sites={sites} 
-                      id="preview" 
+                    <QuotationPDF
+                      quotation={formData}
+                      items={items}
+                      sites={sites}
+                      id="preview"
                     />
                   </div>
                 </div>
 
                 <div style={{ position: 'absolute', left: '-9999px', top: 0 }}>
-                  <QuotationPDF 
-                    quotation={formData} 
-                    items={items} 
-                    sites={sites} 
-                    id="preview" 
+                  <QuotationPDF
+                    quotation={formData}
+                    items={items}
+                    sites={sites}
+                    id="preview"
                   />
                 </div>
 
                 <div className="flex justify-center gap-4 mt-8">
-                  <button 
-                    onClick={() => handleSave('pending_approval')} 
+                  <button
+                    onClick={() => handleSave('pending_approval')}
                     className="px-8 py-3 rounded-xl font-bold flex items-center gap-2 bg-blue-600 text-white hover:bg-blue-700 shadow-lg"
                   >
                     <Send className="w-5 h-5" /> Submit for Approval
@@ -753,24 +765,24 @@ export default function CreateTenderQuotation() {
 
         {/* NAVIGATION BUTTONS */}
         <div className="flex justify-between mt-6">
-          <button 
-            onClick={() => setCurrentStep(prev => Math.max(1, prev - 1))} 
+          <button
+            onClick={() => setCurrentStep(prev => Math.max(1, prev - 1))}
             disabled={currentStep === 1}
             className="px-6 py-3 rounded-xl font-bold flex items-center gap-2 text-slate-600 bg-slate-200 hover:bg-slate-300 disabled:opacity-50"
           >
             <ChevronLeft className="w-5 h-5" /> Previous
           </button>
-          
+
           {currentStep < 8 ? (
-            <button 
-              onClick={() => setCurrentStep(prev => Math.min(8, prev + 1))} 
+            <button
+              onClick={() => setCurrentStep(prev => Math.min(8, prev + 1))}
               className="px-8 py-3 rounded-xl font-bold flex items-center gap-2 bg-emerald-600 text-white hover:bg-emerald-700 shadow-lg"
             >
               Next Step <ChevronRight className="w-5 h-5" />
             </button>
           ) : (
-            <button 
-              onClick={() => handleSave('draft')} 
+            <button
+              onClick={() => handleSave('draft')}
               className="px-8 py-3 rounded-xl font-bold flex items-center gap-2 bg-slate-600 text-white hover:bg-slate-700 shadow-lg"
             >
               <Save className="w-5 h-5" /> Save as Draft
