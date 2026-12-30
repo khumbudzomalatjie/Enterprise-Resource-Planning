@@ -42,6 +42,12 @@ export default function SupplyDashboard() {
       description: 'Independent customer database, contacts and addresses',
       path: '/supply-delivery/customers',
     },
+    {
+      icon: Truck,
+      label: 'Supplier Directory',
+      description: 'Procurement vendors (read-only) and external suppliers',
+      path: '/supply-delivery/suppliers',
+    },
   ]
 
   return (
