@@ -7,6 +7,9 @@ import ProductPriceHistory from '../pages/ProductPriceHistory'
 import CustomersList from '../pages/CustomersList'
 import CustomerForm from '../pages/CustomerForm'
 import CustomerDetail from '../pages/CustomerDetail'
+import SupplierDirectory from '../pages/SupplierDirectory'
+import ExternalSupplierForm from '../pages/ExternalSupplierForm'
+import ExternalSupplierDetail from '../pages/ExternalSupplierDetail'
 
 export default function SupplyDeliveryRoutes() {
   return (
@@ -25,6 +28,12 @@ export default function SupplyDeliveryRoutes() {
       <Route path="customers/new" element={<CustomerForm mode="create" />} />
       <Route path="customers/:id/edit" element={<CustomerForm mode="edit" />} />
       <Route path="customers/:id" element={<CustomerDetail />} />
+
+      {/* Suppliers */}
+      <Route path="suppliers" element={<SupplierDirectory />} />
+      <Route path="suppliers/new" element={<ExternalSupplierForm mode="create" />} />
+      <Route path="suppliers/:id/edit" element={<ExternalSupplierForm mode="edit" />} />
+      <Route path="suppliers/:id" element={<ExternalSupplierDetail />} />
 
       <Route path="*" element={<Navigate to="/supply-delivery" replace />} />
     </Routes>
