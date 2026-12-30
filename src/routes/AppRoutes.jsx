@@ -35,6 +35,9 @@ import TenderRoutes from '../modules/tenders/routes/TenderRoutes'
 // ✅ NEW: Site Management Routes
 import SiteRoutes from '../modules/sites/routes/SiteRoutes'
 
+// ✅ SD: Supply & Delivery Routes
+import SupplyDeliveryRoutes from '../modules/supply-delivery/routes/SupplyDeliveryRoutes'
+
 import { USER_ROLES } from '../types/authTypes'
 
 export default function AppRoutes() {
@@ -389,6 +392,27 @@ export default function AppRoutes() {
             <FieldOpsRoutes />
           </ProtectedRoute>
         } 
+      />
+
+      {/* ============================================ */}
+      {/* ✅ SD: SUPPLY & DELIVERY                     */}
+      {/* Independent sourcing, fulfilment, delivery   */}
+      {/* ============================================ */}
+      <Route
+        path="/supply-delivery/*"
+        element={
+          <ProtectedRoute>
+            <RoleBasedRoute requiredRoles={[
+              USER_ROLES.SUPER_ADMIN,
+              USER_ROLES.OPERATIONS_MANAGER,
+              USER_ROLES.SALES_AGENT,
+              USER_ROLES.FINANCE_OFFICER,
+              USER_ROLES.SUPERVISOR
+            ]}>
+              <SupplyDeliveryRoutes />
+            </RoleBasedRoute>
+          </ProtectedRoute>
+        }
       />
       
       {/* ============================================ */}
