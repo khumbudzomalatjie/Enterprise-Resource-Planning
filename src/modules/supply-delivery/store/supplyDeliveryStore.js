@@ -5,6 +5,8 @@ import { customerApi } from '../api/customerApi'
 import { supplierApi } from '../api/supplierApi'
 import { quotationApi } from '../api/quotationApi'
 import { orderApi } from '../api/orderApi'
+import { supplierEnquiryApi } from '../api/supplierEnquiryApi'
+import { supplierOrderApi } from '../api/supplierOrderApi'
 
 const useSupplyDeliveryStore = create((set) => ({
   // ═════════════════════════════════════════════════════════════
@@ -251,6 +253,114 @@ const useSupplyDeliveryStore = create((set) => ({
       return { success: false, error: error.message }
     }
     set({ orders: data, ordersLoading: false })
+    return { success: true }
+  },
+
+  // ═════════════════════════════════════════════════════════════
+  // PHASE 6 — SUPPLIER ENQUIRIES
+  // ═════════════════════════════════════════════════════════════
+  enquiries: [],
+  enquiriesLoading: false,
+  currentEnquiry: null,
+  enquiryLoading: false,
+
+  fetchEnquiries: async (filters = {}) => {
+    set({ enquiriesLoading: true })
+    const { data, error } = await supplierEnquiryApi.listEnquiries(filters)
+    if (error) {
+      set({ enquiriesLoading: false })
+      return { success: false, error: error.message }
+    }
+    set({ enquiries: data, enquiriesLoading: false })
+    return { success: true }
+  },
+
+  fetchEnquiry: async (id) => {
+    set({ enquiryLoading: true })
+    const { data, error } = await supplierEnquiryApi.getEnquiry(id)
+    if (error) {
+      set({ enquiryLoading: false })
+      return { success: false, error: error.message }
+    }
+    set({ currentEnquiry: data, enquiryLoading: false })
+    return { success: true, data }
+  },
+
+  createEnquiry: async (payload) => {
+    const { data, error } = await supplierEnquiryApi.createEnquiry(payload)
+    if (error) return { success: false, error: error.message }
+    set((state) => ({ enquiries: [data, ...state.enquiries] }))
+    return { success: true, data }
+  },
+
+  addSupplierQuote: async (payload) => {
+    const { data, error } = await supplierEnquiryApi.addSupplierQuote(payload)
+    if (error) return { success: false, error: error.message }
+    // Refresh the enquiry so the new quote appears
+    if (payload.enquiry_id) {
+      const { data: refreshed } = await supplierEnquiryApi.getEnquiry(payload.enquiry_id)
+      if (refreshed) set({ currentEnquiry: refreshed })
+    }
+    return { success: true, data }
+  },
+
+  selectQuote: async (enquiryId, quoteId) => {
+    const { error } = await supplierEnquiryApi.selectQuote(enquiryId, quoteId)
+    if (error) return { success: false, error: error.message }
+    const { data: refreshed } = await supplierEnquiryApi.getEnquiry(enquiryId)
+    if (refreshed) set({ currentEnquiry: refreshed })
+    return { success: true }
+  },
+
+  deleteQuote: async (quoteId, enquiryId) => {
+    const { error } = await supplierEnquiryApi.deleteSupplierQuote(quoteId)
+    if (error) return { success: false, error: error.message }
+    const { data: refreshed } = await supplierEnquiryApi.getEnquiry(enquiryId)
+    if (refreshed) set({ currentEnquiry: refreshed })
+    return { success: true }
+  },
+
+  // ═════════════════════════════════════════════════════════════
+  // PHASE 6 — SUPPLIER ORDERS
+  // ═════════════════════════════════════════════════════════════
+  supplierOrders: [],
+  supplierOrdersLoading: false,
+  currentSupplierOrder: null,
+  supplierOrderLoading: false,
+
+  fetchSupplierOrders: async (filters = {}) => {
+    set({ supplierOrdersLoading: true })
+    const { data, error } = await supplierOrderApi.listSupplierOrders(filters)
+    if (error) {
+      set({ supplierOrdersLoading: false })
+      return { success: false, error: error.message }
+    }
+    set({ supplierOrders: data, supplierOrdersLoading: false })
+    return { success: true }
+  },
+
+  fetchSupplierOrder: async (id) => {
+    set({ supplierOrderLoading: true })
+    const { data, error } = await supplierOrderApi.getSupplierOrder(id)
+    if (error) {
+      set({ supplierOrderLoading: false })
+      return { success: false, error: error.message }
+    }
+    set({ currentSupplierOrder: data, supplierOrderLoading: false })
+    return { success: true, data }
+  },
+
+  createSupplierOrderFromQuote: async (quoteId) => {
+    const { data, error } = await supplierOrderApi.createFromQuote(quoteId)
+    if (error) return { success: false, error: error.message }
+    return { success: true, data }  // data = new supplier order id
+  },
+
+  advanceSupplierOrderStatus: async (supplierOrderId, newStatus) => {
+    const { error } = await supplierOrderApi.advanceStatus(supplierOrderId, newStatus)
+    if (error) return { success: false, error: error.message }
+    const { data: refreshed } = await supplierOrderApi.getSupplierOrder(supplierOrderId)
+    if (refreshed) set({ currentSupplierOrder: refreshed })
     return { success: true }
   },
 }))
