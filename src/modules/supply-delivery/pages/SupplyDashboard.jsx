@@ -7,7 +7,7 @@ import {
   Sparkles, Sun, Moon, FileSearch, ClipboardList,
 } from 'lucide-react'
 import Navbar from '../../../components/Navbar'
-import { useThemeStore } from '../../../store/themeStore'
+import useThemeStore from '../../../store/themeStore'
 import useSupplyDeliveryStore from '../store/supplyDeliveryStore'
 
 export default function SupplyDashboard() {
@@ -26,7 +26,6 @@ export default function SupplyDashboard() {
     fetchOrders()
   }, [])
 
-  // Fallbacks so KPI cards work even if the dashboard stats RPC isn't set up yet
   const stats = dashboardStats || {}
   const totalQuotations = stats.totalQuotations ?? quotations.length
   const pendingQuotations =
@@ -82,7 +81,6 @@ export default function SupplyDashboard() {
       icon: ShoppingCart,
       path: '/supply-delivery/orders',
     },
-    // ── Phase 6 ──────────────────────────────────────────────
     {
       title: 'Supplier Enquiries',
       description: 'Send enquiries to suppliers and compare quotes',
@@ -102,7 +100,6 @@ export default function SupplyDashboard() {
       <Navbar />
       <div className="max-w-7xl mx-auto px-4 py-8">
         <motion.div initial={{ opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }}>
-          {/* Header */}
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6">
             <div className="flex items-center gap-3">
               <Truck className="w-8 h-8 text-emerald-400" />
@@ -126,7 +123,6 @@ export default function SupplyDashboard() {
             </div>
           </div>
 
-          {/* KPI cards */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
             {kpis.map((kpi) => {
               const Icon = kpi.icon
@@ -141,7 +137,6 @@ export default function SupplyDashboard() {
             })}
           </div>
 
-          {/* Sections */}
           <div className="flex items-center gap-2 mb-3">
             <Package className="w-4 h-4 text-emerald-400" />
             <span className="font-semibold text-sm">Sections</span>
