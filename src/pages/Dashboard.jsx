@@ -11,7 +11,8 @@ import {
   ShoppingCart, Landmark, Database, Smartphone,
   FileText, Calendar, FolderOpen, Truck, Clock,
   DollarSign, BarChart3, CheckCircle2, Sparkles,
-  Sun, Moon, Shield, Workflow, Activity, MapPin // ✅ Added MapPin
+  Sun, Moon, Shield, Workflow, Activity, MapPin, // ✅ Added MapPin
+  ClipboardList // ✅ FIX: Tenders tile icon
 } from 'lucide-react'
 
 // ✅ Tiles to hide from the dashboard GLOBALLY (applies to every user).
@@ -55,6 +56,14 @@ export default function Dashboard() {
       label: 'Sales & Quotations',
       description: 'Quotes, invoices, A4 PDF',
       path: '/sales',
+      roles: [USER_ROLES.SUPER_ADMIN, USER_ROLES.OPERATIONS_MANAGER, USER_ROLES.SALES_AGENT, USER_ROLES.FINANCE_OFFICER]
+    },
+    // ✅ FIX: Tender tile (routes were mounted but tile was missing)
+    {
+      icon: ClipboardList,
+      label: 'Tenders & RFQs',
+      description: 'Tender management, RFQ pipeline',
+      path: '/tenders',
       roles: [USER_ROLES.SUPER_ADMIN, USER_ROLES.OPERATIONS_MANAGER, USER_ROLES.SALES_AGENT, USER_ROLES.FINANCE_OFFICER]
     },
     {
@@ -106,6 +115,20 @@ export default function Dashboard() {
       description: 'Vehicle tracking, fuel, maintenance',
       path: '/fleet',
       roles: [USER_ROLES.SUPER_ADMIN, USER_ROLES.OPERATIONS_MANAGER, USER_ROLES.SUPERVISOR]
+    },
+    // ✅ SD: SUPPLY & DELIVERY
+    {
+      icon: Truck,
+      label: 'Supply & Delivery',
+      description: 'Sourcing, fulfilment, delivery, invoicing',
+      path: '/supply-delivery',
+      roles: [
+        USER_ROLES.SUPER_ADMIN,
+        USER_ROLES.OPERATIONS_MANAGER,
+        USER_ROLES.SALES_AGENT,
+        USER_ROLES.FINANCE_OFFICER,
+        USER_ROLES.SUPERVISOR
+      ]
     },
     {
       icon: BarChart3,
@@ -179,7 +202,9 @@ export default function Dashboard() {
     const builtModules = [
       '/hr', '/payroll', '/crm', '/sales', '/operations',
       '/sites', // ✅ Added Sites
+      '/tenders', // ✅ FIX: Tenders tile
       '/inventory', '/procurement', '/audit', '/finance', '/fleet',
+      '/supply-delivery', // ✅ SD: Supply & Delivery
       '/reports', '/workflow', '/documents', '/assets',
       '/tracker', '/fieldops', '/mobile'
     ]
@@ -190,7 +215,9 @@ export default function Dashboard() {
     const availableModules = [
       '/hr', '/payroll', '/crm', '/sales', '/operations',
       '/sites', // ✅ Added Sites
+      '/tenders', // ✅ FIX: Tenders tile
       '/inventory', '/procurement', '/audit', '/finance', '/fleet',
+      '/supply-delivery', // ✅ SD: Supply & Delivery
       '/reports', '/workflow', '/documents', '/assets',
       '/tracker', '/fieldops', '/mobile', '/dashboard', '/users'
     ]
