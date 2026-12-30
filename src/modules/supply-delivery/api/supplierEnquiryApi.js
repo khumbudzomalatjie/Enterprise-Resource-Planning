@@ -1,8 +1,7 @@
-// -- ASSUMPTION A9: named export `supabase`. Change to default import if needed.
-import { supabase } from '../../../lib/supabaseClient';
+import { supabase } from '../../../lib/supabaseClient'
 
 export const supplierEnquiryApi = {
-  async listEnquiries({ status, orderId } = {}) {
+  listEnquiries: async (filters = {}) => {
     let q = supabase
       .from('sd_supplier_enquiries')
       .select(`
@@ -10,15 +9,14 @@ export const supplierEnquiryApi = {
         sd_orders:order_id ( id, order_number, customer_id, status, total_amount ),
         sd_supplier_quotes ( id, supplier_name, supplier_type, total_cost, is_selected, lead_time_days )
       `)
-      .order('created_at', { ascending: false });
-    if (status)  q = q.eq('status', status);
-    if (orderId) q = q.eq('order_id', orderId);
-    const { data, error } = await q;
-    if (error) throw error;
-    return data || [];
+      .order('created_at', { ascending: false })
+    if (filters.status)  q = q.eq('status', filters.status)
+    if (filters.orderId) q = q.eq('order_id', filters.orderId)
+    const { data, error } = await q
+    return { data, error }
   },
 
-  async getEnquiry(id) {
+  getEnquiry: async (id) => {
     const { data, error } = await supabase
       .from('sd_supplier_enquiries')
       .select(`
@@ -27,33 +25,30 @@ export const supplierEnquiryApi = {
         sd_supplier_quotes ( *, sd_supplier_quote_items(*) )
       `)
       .eq('id', id)
-      .single();
-    if (error) throw error;
-    return data;
+      .single()
+    return { data, error }
   },
 
-  async createEnquiry({ order_id, notes }) {
+  createEnquiry: async (payload) => {
     const { data, error } = await supabase
       .from('sd_supplier_enquiries')
-      .insert({ order_id, notes, status: 'draft' })
+      .insert({ order_id: payload.order_id, notes: payload.notes || null, status: 'draft' })
       .select()
-      .single();
-    if (error) throw error;
-    return data;
+      .single()
+    return { data, error }
   },
 
-  async updateEnquiryStatus(id, status) {
+  updateEnquiryStatus: async (id, status) => {
     const { data, error } = await supabase
       .from('sd_supplier_enquiries')
       .update({ status })
       .eq('id', id)
       .select()
-      .single();
-    if (error) throw error;
-    return data;
+      .single()
+    return { data, error }
   },
 
-  async addSupplierQuote(payload) {
+  addSupplierQuote: async (payload) => {
     const { data, error } = await supabase.rpc('sd_add_supplier_quote', {
       p_enquiry_id:         payload.enquiry_id,
       p_supplier_type:      payload.supplier_type,
@@ -68,25 +63,23 @@ export const supplierEnquiryApi = {
       p_lead_time_days:     payload.lead_time_days ?? null,
       p_notes:              payload.notes || null,
       p_items:              payload.items || [],
-    });
-    if (error) throw error;
-    return data;
+    })
+    return { data, error }
   },
 
-  async selectQuote(enquiryId, quoteId) {
+  selectQuote: async (enquiryId, quoteId) => {
     const { data, error } = await supabase.rpc('sd_select_supplier_quote', {
       p_enquiry_id: enquiryId,
       p_quote_id:   quoteId,
-    });
-    if (error) throw error;
-    return data;
+    })
+    return { data, error }
   },
 
-  async deleteSupplierQuote(quoteId) {
+  deleteSupplierQuote: async (quoteId) => {
     const { error } = await supabase
       .from('sd_supplier_quotes')
       .delete()
-      .eq('id', quoteId);
-    if (error) throw error;
+      .eq('id', quoteId)
+    return { error }
   },
-};
+}
