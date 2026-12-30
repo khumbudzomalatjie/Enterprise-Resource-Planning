@@ -1,22 +1,47 @@
 import { useEffect } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { motion } from 'framer-motion'
 import Navbar from '../../../components/Navbar'
 import useThemeStore from '../../../store/themeStore'
 import useSupplyDeliveryStore from '../store/supplyDeliveryStore'
 import {
-  Truck, FileText, Package, Send, Receipt, Sparkles, Sun, Moon
+  Truck, FileText, Package, Send, Receipt, Sparkles, Sun, Moon,
+  Building2, Tag, ChevronRight
 } from 'lucide-react'
 
 export default function SupplyDashboard() {
   const { dashboardStats, fetchDashboardStats, loading } = useSupplyDeliveryStore()
   const { isDark, toggleTheme } = useThemeStore()
+  const navigate = useNavigate()
 
   useEffect(() => { fetchDashboardStats() }, [])
 
-  const tiles = [
+  const counters = [
     { icon: FileText, label: 'Total Quotations', value: dashboardStats?.totalQuotations, sub: `${dashboardStats?.pendingQuotations ?? 0} pending` },
     { icon: Package,  label: 'Active Orders',    value: dashboardStats?.activeOrders },
     { icon: Send,     label: 'Pending Deliveries', value: dashboardStats?.pendingDeliveries },
     { icon: Receipt,  label: 'Draft Invoices',   value: dashboardStats?.draftInvoices },
+  ]
+
+  const sections = [
+    {
+      icon: Package,
+      label: 'Product Catalogue',
+      description: 'Manage products, categories, pricing and history',
+      path: '/supply-delivery/products',
+    },
+    {
+      icon: Tag,
+      label: 'Product Categories',
+      description: 'Group products by category',
+      path: '/supply-delivery/product-categories',
+    },
+    {
+      icon: Building2,
+      label: 'Customers',
+      description: 'Independent customer database, contacts and addresses',
+      path: '/supply-delivery/customers',
+    },
   ]
 
   return (
@@ -49,8 +74,9 @@ export default function SupplyDashboard() {
           </p>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
-          {tiles.map((tile) => (
+        {/* Counters */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5 mb-8">
+          {counters.map((tile) => (
             <div key={tile.label} className="neu-raised rounded-2xl p-6">
               <tile.icon className="w-8 h-8 text-emerald-600 dark:text-emerald-400 mb-3" />
               <div className="text-3xl font-bold text-slate-800 dark:text-white">
@@ -64,12 +90,34 @@ export default function SupplyDashboard() {
           ))}
         </div>
 
-        <div className="mt-8 neu-raised rounded-2xl p-6">
-          <p className="text-slate-500 dark:text-slate-400 text-sm">
-            Phase 2 foundation is live. Product catalogue, customers, quotations,
-            sourcing, fulfilment, deliveries and invoicing pages are added in
-            Phases 3–10.
-          </p>
+        {/* Module sections */}
+        <div className="mb-4 flex items-center gap-2">
+          <Package className="w-5 h-5 text-emerald-600 dark:text-emerald-400" />
+          <h2 className="text-lg font-semibold text-slate-700 dark:text-slate-100">
+            Sections
+          </h2>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+          {sections.map((s, index) => (
+            <motion.div
+              key={s.path}
+              initial={{ opacity: 0, y: 20 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ delay: index * 0.05 }}
+              onClick={() => navigate(s.path)}
+              className="neu-raised rounded-2xl p-5 transition-all flex items-start gap-3 cursor-pointer hover:scale-[1.02] hover:shadow-lg"
+            >
+              <s.icon className="w-8 h-8 flex-shrink-0 text-emerald-600 dark:text-emerald-400" />
+              <div className="flex-1">
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="font-bold text-lg text-slate-800 dark:text-white">{s.label}</h3>
+                  <ChevronRight className="w-4 h-4 text-slate-400" />
+                </div>
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">{s.description}</p>
+              </div>
+            </motion.div>
+          ))}
         </div>
       </main>
     </div>
