@@ -6,7 +6,7 @@ import useThemeStore from '../../../store/themeStore'
 import useSupplyDeliveryStore from '../store/supplyDeliveryStore'
 import {
   Truck, FileText, Package, Send, Receipt, Sparkles, Sun, Moon,
-  Building2, Tag, ChevronRight
+  Building2, Tag, ChevronRight, ShoppingCart
 } from 'lucide-react'
 
 export default function SupplyDashboard() {
@@ -51,13 +51,13 @@ export default function SupplyDashboard() {
     {
       icon: FileText,
       label: 'Quotations',
-      description: 'Create quotations, apply prices, send, accept',
+      description: 'Create and manage quotations, PDF, accept/reject',
       path: '/supply-delivery/quotations',
     },
     {
-      icon: Package,
+      icon: ShoppingCart,
       label: 'Customer Orders',
-      description: 'Orders created from accepted quotations',
+      description: 'Orders converted from accepted quotations',
       path: '/supply-delivery/orders',
     },
   ]
