@@ -1,7 +1,12 @@
 import { create } from 'zustand'
 import { supplyDeliveryApi } from '../api/supplyDeliveryApi'
+import { productApi } from '../api/productApi'
+import { customerApi } from '../api/customerApi'
 
 const useSupplyDeliveryStore = create((set) => ({
+  // ═════════════════════════════════════════════════════════════
+  // DASHBOARD
+  // ═════════════════════════════════════════════════════════════
   loading: false,
   error: null,
   dashboardStats: null,
@@ -15,6 +20,137 @@ const useSupplyDeliveryStore = create((set) => ({
     } catch (error) {
       set({ error: error.message, loading: false })
     }
+  },
+
+  // ═════════════════════════════════════════════════════════════
+  // PRODUCTS
+  // ═════════════════════════════════════════════════════════════
+  products: [],
+  productsLoading: false,
+  productsError: null,
+
+  fetchProducts: async (filters = {}) => {
+    set({ productsLoading: true, productsError: null })
+    try {
+      const { data, error } = await productApi.listProducts(filters)
+      if (error) throw error
+      set({ products: data, productsLoading: false })
+    } catch (error) {
+      set({ productsError: error.message, productsLoading: false })
+    }
+  },
+
+  createProduct: async (payload) => {
+    const { data, error } = await productApi.createProduct(payload)
+    if (error) return { success: false, error: error.message }
+    set((state) => ({ products: [...state.products, data] }))
+    return { success: true, data }
+  },
+
+  updateProduct: async (id, updates) => {
+    const { data, error } = await productApi.updateProduct(id, updates)
+    if (error) return { success: false, error: error.message }
+    set((state) => ({
+      products: state.products.map((p) => (p.id === id ? data : p)),
+    }))
+    return { success: true, data }
+  },
+
+  deleteProduct: async (id) => {
+    const { error } = await productApi.deleteProduct(id)
+    if (error) return { success: false, error: error.message }
+    set((state) => ({ products: state.products.filter((p) => p.id !== id) }))
+    return { success: true }
+  },
+
+  // ═════════════════════════════════════════════════════════════
+  // PRODUCT CATEGORIES
+  // ═════════════════════════════════════════════════════════════
+  categories: [],
+  categoriesLoading: false,
+
+  fetchCategories: async () => {
+    set({ categoriesLoading: true })
+    const { data, error } = await productApi.listCategories()
+    if (error) {
+      set({ categoriesLoading: false })
+      return { success: false, error: error.message }
+    }
+    set({ categories: data, categoriesLoading: false })
+    return { success: true }
+  },
+
+  createCategory: async (payload) => {
+    const { data, error } = await productApi.createCategory(payload)
+    if (error) return { success: false, error: error.message }
+    set((state) => ({ categories: [...state.categories, data] }))
+    return { success: true, data }
+  },
+
+  updateCategory: async (id, updates) => {
+    const { data, error } = await productApi.updateCategory(id, updates)
+    if (error) return { success: false, error: error.message }
+    set((state) => ({
+      categories: state.categories.map((c) => (c.id === id ? data : c)),
+    }))
+    return { success: true, data }
+  },
+
+  deleteCategory: async (id) => {
+    const { error } = await productApi.deleteCategory(id)
+    if (error) return { success: false, error: error.message }
+    set((state) => ({ categories: state.categories.filter((c) => c.id !== id) }))
+    return { success: true }
+  },
+
+  // ═════════════════════════════════════════════════════════════
+  // PRICE HISTORY
+  // ═════════════════════════════════════════════════════════════
+  priceHistory: [],
+  priceHistoryLoading: false,
+
+  fetchPriceHistory: async (productId = null) => {
+    set({ priceHistoryLoading: true })
+    const { data, error } = await productApi.listPriceHistory(productId)
+    if (error) {
+      set({ priceHistoryLoading: false })
+      return { success: false, error: error.message }
+    }
+    set({ priceHistory: data, priceHistoryLoading: false })
+    return { success: true }
+  },
+
+  // ═════════════════════════════════════════════════════════════
+  // CUSTOMERS
+  // ═════════════════════════════════════════════════════════════
+  customers: [],
+  customersLoading: false,
+
+  fetchCustomers: async (filters = {}) => {
+    set({ customersLoading: true })
+    const { data, error } = await customerApi.listCustomers(filters)
+    if (error) {
+      set({ customersLoading: false })
+      return { success: false, error: error.message }
+    }
+    set({ customers: data, customersLoading: false })
+    return { success: true }
+  },
+
+  createCustomer: async (payload) => {
+    const { data, error } = await customerApi.createCustomer(payload)
+    if (error) return { success: false, error: error.message }
+    set((state) => ({ customers: [...state.customers, data] }))
+    return { success: true, data }
+  },
+
+  updateCustomer: async (id, updates) => {
+    const { data, error } = await customerApi.updateCustomer(id, updates)
+    if (error) return { success: false, error: error.message }
+    set((state) => ({
+      customers: state.customers.map((c) => (c.id === id ? data : c)),
+    }))
+    return { success: true, data }
   },
 }))
 
