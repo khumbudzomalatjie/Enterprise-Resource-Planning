@@ -48,6 +48,18 @@ export default function SupplyDashboard() {
       description: 'Procurement vendors (read-only) and external suppliers',
       path: '/supply-delivery/suppliers',
     },
+    {
+      icon: FileText,
+      label: 'Quotations',
+      description: 'Create quotations, apply prices, send, accept',
+      path: '/supply-delivery/quotations',
+    },
+    {
+      icon: Package,
+      label: 'Customer Orders',
+      description: 'Orders created from accepted quotations',
+      path: '/supply-delivery/orders',
+    },
   ]
 
   return (
