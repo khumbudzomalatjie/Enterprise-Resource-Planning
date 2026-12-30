@@ -13,7 +13,7 @@ import ExternalSupplierDetail from '../pages/ExternalSupplierDetail'
 import QuotationsList from '../pages/QuotationsList'
 import QuotationForm from '../pages/QuotationForm'
 import QuotationDetail from '../pages/QuotationDetail'
-import CustomerOrdersList from '../pages/CustomerOrdersList'
+import OrdersList from '../pages/OrdersList'
 import OrderDetail from '../pages/OrderDetail'
 
 export default function SupplyDeliveryRoutes() {
@@ -46,8 +46,8 @@ export default function SupplyDeliveryRoutes() {
       <Route path="quotations/:id/edit" element={<QuotationForm mode="edit" />} />
       <Route path="quotations/:id" element={<QuotationDetail />} />
 
-      {/* Customer Orders */}
-      <Route path="orders" element={<CustomerOrdersList />} />
+      {/* Orders */}
+      <Route path="orders" element={<OrdersList />} />
       <Route path="orders/:id" element={<OrderDetail />} />
 
       <Route path="*" element={<Navigate to="/supply-delivery" replace />} />
