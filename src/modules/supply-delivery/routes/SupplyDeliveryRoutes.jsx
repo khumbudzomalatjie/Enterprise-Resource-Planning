@@ -10,6 +10,11 @@ import CustomerDetail from '../pages/CustomerDetail'
 import SupplierDirectory from '../pages/SupplierDirectory'
 import ExternalSupplierForm from '../pages/ExternalSupplierForm'
 import ExternalSupplierDetail from '../pages/ExternalSupplierDetail'
+import QuotationsList from '../pages/QuotationsList'
+import QuotationForm from '../pages/QuotationForm'
+import QuotationDetail from '../pages/QuotationDetail'
+import CustomerOrdersList from '../pages/CustomerOrdersList'
+import OrderDetail from '../pages/OrderDetail'
 
 export default function SupplyDeliveryRoutes() {
   return (
@@ -34,6 +39,16 @@ export default function SupplyDeliveryRoutes() {
       <Route path="suppliers/new" element={<ExternalSupplierForm mode="create" />} />
       <Route path="suppliers/:id/edit" element={<ExternalSupplierForm mode="edit" />} />
       <Route path="suppliers/:id" element={<ExternalSupplierDetail />} />
+
+      {/* Quotations */}
+      <Route path="quotations" element={<QuotationsList />} />
+      <Route path="quotations/new" element={<QuotationForm mode="create" />} />
+      <Route path="quotations/:id/edit" element={<QuotationForm mode="edit" />} />
+      <Route path="quotations/:id" element={<QuotationDetail />} />
+
+      {/* Customer Orders */}
+      <Route path="orders" element={<CustomerOrdersList />} />
+      <Route path="orders/:id" element={<OrderDetail />} />
 
       <Route path="*" element={<Navigate to="/supply-delivery" replace />} />
     </Routes>
