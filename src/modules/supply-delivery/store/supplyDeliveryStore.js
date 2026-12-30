@@ -2,6 +2,7 @@ import { create } from 'zustand'
 import { supplyDeliveryApi } from '../api/supplyDeliveryApi'
 import { productApi } from '../api/productApi'
 import { customerApi } from '../api/customerApi'
+import { supplierApi } from '../api/supplierApi'
 
 const useSupplyDeliveryStore = create((set) => ({
   // ═════════════════════════════════════════════════════════════
@@ -151,6 +152,63 @@ const useSupplyDeliveryStore = create((set) => ({
       customers: state.customers.map((c) => (c.id === id ? data : c)),
     }))
     return { success: true, data }
+  },
+
+  // ═════════════════════════════════════════════════════════════
+  // EXTERNAL SUPPLIERS
+  // ═════════════════════════════════════════════════════════════
+  suppliers: [],
+  suppliersLoading: false,
+
+  fetchSuppliers: async (filters = {}) => {
+    set({ suppliersLoading: true })
+    const { data, error } = await supplierApi.listExternalSuppliers(filters)
+    if (error) {
+      set({ suppliersLoading: false })
+      return { success: false, error: error.message }
+    }
+    set({ suppliers: data, suppliersLoading: false })
+    return { success: true }
+  },
+
+  createSupplier: async (payload) => {
+    const { data, error } = await supplierApi.createExternalSupplier(payload)
+    if (error) return { success: false, error: error.message }
+    set((state) => ({ suppliers: [...state.suppliers, data] }))
+    return { success: true, data }
+  },
+
+  updateSupplier: async (id, updates) => {
+    const { data, error } = await supplierApi.updateExternalSupplier(id, updates)
+    if (error) return { success: false, error: error.message }
+    set((state) => ({
+      suppliers: state.suppliers.map((s) => (s.id === id ? data : s)),
+    }))
+    return { success: true, data }
+  },
+
+  deleteSupplier: async (id) => {
+    const { error } = await supplierApi.deleteExternalSupplier(id)
+    if (error) return { success: false, error: error.message }
+    set((state) => ({ suppliers: state.suppliers.filter((s) => s.id !== id) }))
+    return { success: true }
+  },
+
+  // ═════════════════════════════════════════════════════════════
+  // PROCUREMENT VENDORS (read-only view)
+  // ═════════════════════════════════════════════════════════════
+  procurementVendors: [],
+  procurementVendorsLoading: false,
+
+  fetchProcurementVendors: async (filters = {}) => {
+    set({ procurementVendorsLoading: true })
+    const { data, error } = await supplierApi.listProcurementVendors(filters)
+    if (error) {
+      set({ procurementVendorsLoading: false })
+      return { success: false, error: error.message }
+    }
+    set({ procurementVendors: data, procurementVendorsLoading: false })
+    return { success: true }
   },
 }))
 
