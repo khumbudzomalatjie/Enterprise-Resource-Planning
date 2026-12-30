@@ -1,143 +1,175 @@
 import { useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { motion } from 'framer-motion'
-import Navbar from '../../../components/Navbar'
-import useThemeStore from '../../../store/themeStore'
-import useSupplyDeliveryStore from '../store/supplyDeliveryStore'
 import {
-  Truck, FileText, Package, Send, Receipt, Sparkles, Sun, Moon,
-  Building2, Tag, ChevronRight, ShoppingCart
+  Truck, FileText, Package, Send, Receipt,
+  Tag, Building2, ShoppingCart, ChevronRight,
+  Sparkles, Sun, Moon, FileSearch, ClipboardList,
 } from 'lucide-react'
+import Navbar from '../../../components/Navbar'
+import { useThemeStore } from '../../../store/themeStore'
+import useSupplyDeliveryStore from '../store/supplyDeliveryStore'
 
 export default function SupplyDashboard() {
-  const { dashboardStats, fetchDashboardStats, loading } = useSupplyDeliveryStore()
-  const { isDark, toggleTheme } = useThemeStore()
   const navigate = useNavigate()
+  const { isDark, toggleTheme } = useThemeStore()
 
-  useEffect(() => { fetchDashboardStats() }, [])
+  const {
+    dashboardStats, fetchDashboardStats,
+    quotations, fetchQuotations,
+    orders, fetchOrders,
+  } = useSupplyDeliveryStore()
 
-  const counters = [
-    { icon: FileText, label: 'Total Quotations', value: dashboardStats?.totalQuotations, sub: `${dashboardStats?.pendingQuotations ?? 0} pending` },
-    { icon: Package,  label: 'Active Orders',    value: dashboardStats?.activeOrders },
-    { icon: Send,     label: 'Pending Deliveries', value: dashboardStats?.pendingDeliveries },
-    { icon: Receipt,  label: 'Draft Invoices',   value: dashboardStats?.draftInvoices },
+  useEffect(() => {
+    fetchDashboardStats()
+    fetchQuotations()
+    fetchOrders()
+  }, [])
+
+  // Fallbacks so KPI cards work even if the dashboard stats RPC isn't set up yet
+  const stats = dashboardStats || {}
+  const totalQuotations = stats.totalQuotations ?? quotations.length
+  const pendingQuotations =
+    stats.pendingQuotations ??
+    quotations.filter((q) => ['draft', 'pending_approval', 'sent'].includes(q.status)).length
+  const activeOrders =
+    stats.activeOrders ??
+    orders.filter((o) => !['completed', 'delivered', 'cancelled', 'closed'].includes(o.status)).length
+  const pendingDeliveries = stats.pendingDeliveries ?? 0
+  const draftInvoices = stats.draftInvoices ?? 0
+
+  const kpis = [
+    { icon: FileText, value: totalQuotations, label: 'Total Quotations', sub: `${pendingQuotations} pending` },
+    { icon: Package, value: activeOrders, label: 'Active Orders' },
+    { icon: Send, value: pendingDeliveries, label: 'Pending Deliveries' },
+    { icon: Receipt, value: draftInvoices, label: 'Draft Invoices' },
   ]
 
   const sections = [
     {
-      icon: Package,
-      label: 'Product Catalogue',
+      title: 'Product Catalogue',
       description: 'Manage products, categories, pricing and history',
+      icon: Package,
       path: '/supply-delivery/products',
     },
     {
-      icon: Tag,
-      label: 'Product Categories',
+      title: 'Product Categories',
       description: 'Group products by category',
+      icon: Tag,
       path: '/supply-delivery/product-categories',
     },
     {
-      icon: Building2,
-      label: 'Customers',
+      title: 'Customers',
       description: 'Independent customer database, contacts and addresses',
+      icon: Building2,
       path: '/supply-delivery/customers',
     },
     {
-      icon: Truck,
-      label: 'Supplier Directory',
+      title: 'Supplier Directory',
       description: 'Procurement vendors (read-only) and external suppliers',
+      icon: Truck,
       path: '/supply-delivery/suppliers',
     },
     {
-      icon: FileText,
-      label: 'Quotations',
+      title: 'Quotations',
       description: 'Create and manage quotations, PDF, accept/reject',
+      icon: FileText,
       path: '/supply-delivery/quotations',
     },
     {
-      icon: ShoppingCart,
-      label: 'Customer Orders',
+      title: 'Customer Orders',
       description: 'Orders converted from accepted quotations',
+      icon: ShoppingCart,
       path: '/supply-delivery/orders',
+    },
+    // ── Phase 6 ──────────────────────────────────────────────
+    {
+      title: 'Supplier Enquiries',
+      description: 'Send enquiries to suppliers and compare quotes',
+      icon: FileSearch,
+      path: '/supply-delivery/enquiries',
+    },
+    {
+      title: 'Supplier Orders',
+      description: 'Purchase orders placed with vendors and external suppliers',
+      icon: ClipboardList,
+      path: '/supply-delivery/supplier-orders',
     },
   ]
 
   return (
-    <div className={`min-h-screen font-['Inter'] transition-colors duration-300 ${isDark ? 'dark' : ''}`}>
+    <div className={isDark ? 'dark' : ''}>
       <Navbar />
-
-      <div className="fixed top-20 right-4 z-30 flex items-center gap-4">
-        <div className="neu-inset px-5 py-2 rounded-full flex items-center gap-2">
-          <Sparkles className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-          <span className="text-sm font-semibold tracking-wide text-emerald-800 dark:text-emerald-200 hidden sm:inline">
-            Supply &amp; Delivery
-          </span>
-        </div>
-        <button
-          onClick={toggleTheme}
-          className="neu-raised neu-btn w-12 h-12 rounded-2xl flex items-center justify-center hover:scale-110 transition-transform"
-        >
-          {isDark ? <Sun className="w-6 h-6 text-amber-400" /> : <Moon className="w-6 h-6 text-slate-600" />}
-        </button>
-      </div>
-
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-8 pb-16">
-        <div className="mb-8">
-          <h1 className="text-3xl font-bold text-slate-800 dark:text-white flex items-center gap-3">
-            <Truck className="w-8 h-8 text-emerald-600" />
-            Supply &amp; Delivery
-          </h1>
-          <p className="text-slate-500 dark:text-slate-400 mt-1">
-            Sourcing, fulfilment, delivery, invoicing
-          </p>
-        </div>
-
-        {/* Counters */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5 mb-8">
-          {counters.map((tile) => (
-            <div key={tile.label} className="neu-raised rounded-2xl p-6">
-              <tile.icon className="w-8 h-8 text-emerald-600 dark:text-emerald-400 mb-3" />
-              <div className="text-3xl font-bold text-slate-800 dark:text-white">
-                {loading ? '…' : (tile.value ?? 0)}
+      <div className="max-w-7xl mx-auto px-4 py-8">
+        <motion.div initial={{ opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }}>
+          {/* Header */}
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6">
+            <div className="flex items-center gap-3">
+              <Truck className="w-8 h-8 text-emerald-400" />
+              <div>
+                <h1 className="text-2xl font-bold">Supply &amp; Delivery</h1>
+                <p className="text-sm text-gray-400">Sourcing, fulfilment, delivery, invoicing</p>
               </div>
-              <div className="text-sm text-slate-500 dark:text-slate-400 mt-1">{tile.label}</div>
-              {tile.sub && (
-                <div className="text-xs text-slate-400 dark:text-slate-500 mt-1">{tile.sub}</div>
-              )}
             </div>
-          ))}
-        </div>
 
-        {/* Module sections */}
-        <div className="mb-4 flex items-center gap-2">
-          <Package className="w-5 h-5 text-emerald-600 dark:text-emerald-400" />
-          <h2 className="text-lg font-semibold text-slate-700 dark:text-slate-100">
-            Sections
-          </h2>
-        </div>
+            <div className="flex items-center gap-2 self-start sm:self-auto">
+              <span className="neu-raised px-3 py-1.5 rounded-full text-xs flex items-center gap-1.5 text-emerald-400">
+                <Sparkles className="w-3.5 h-3.5" /> Supply &amp; Delivery
+              </span>
+              <button
+                onClick={toggleTheme}
+                className="neu-raised p-2 rounded-lg"
+                aria-label="Toggle theme"
+              >
+                {isDark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+              </button>
+            </div>
+          </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
-          {sections.map((s, index) => (
-            <motion.div
-              key={s.path}
-              initial={{ opacity: 0, y: 20 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: index * 0.05 }}
-              onClick={() => navigate(s.path)}
-              className="neu-raised rounded-2xl p-5 transition-all flex items-start gap-3 cursor-pointer hover:scale-[1.02] hover:shadow-lg"
-            >
-              <s.icon className="w-8 h-8 flex-shrink-0 text-emerald-600 dark:text-emerald-400" />
-              <div className="flex-1">
-                <div className="flex items-center justify-between gap-2">
-                  <h3 className="font-bold text-lg text-slate-800 dark:text-white">{s.label}</h3>
-                  <ChevronRight className="w-4 h-4 text-slate-400" />
+          {/* KPI cards */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
+            {kpis.map((kpi) => {
+              const Icon = kpi.icon
+              return (
+                <div key={kpi.label} className="neu-raised rounded-xl p-5">
+                  <Icon className="w-6 h-6 text-emerald-400 mb-3" />
+                  <div className="text-3xl font-bold">{kpi.value}</div>
+                  <div className="text-sm text-gray-400 mt-1">{kpi.label}</div>
+                  {kpi.sub && <div className="text-xs text-gray-500 mt-0.5">{kpi.sub}</div>}
                 </div>
-                <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">{s.description}</p>
-              </div>
-            </motion.div>
-          ))}
-        </div>
-      </main>
+              )
+            })}
+          </div>
+
+          {/* Sections */}
+          <div className="flex items-center gap-2 mb-3">
+            <Package className="w-4 h-4 text-emerald-400" />
+            <span className="font-semibold text-sm">Sections</span>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            {sections.map((section) => {
+              const Icon = section.icon
+              return (
+                <button
+                  key={section.path}
+                  onClick={() => navigate(section.path)}
+                  className="neu-raised rounded-xl p-4 flex items-center justify-between text-left hover:opacity-90 transition"
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <Icon className="w-6 h-6 text-emerald-400 shrink-0" />
+                    <div className="min-w-0">
+                      <div className="font-semibold truncate">{section.title}</div>
+                      <div className="text-xs text-gray-400 truncate">{section.description}</div>
+                    </div>
+                  </div>
+                  <ChevronRight className="w-4 h-4 text-gray-400 shrink-0 ml-2" />
+                </button>
+              )
+            })}
+          </div>
+        </motion.div>
+      </div>
     </div>
   )
 }
