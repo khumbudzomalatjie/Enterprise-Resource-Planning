@@ -3,6 +3,8 @@ import { supplyDeliveryApi } from '../api/supplyDeliveryApi'
 import { productApi } from '../api/productApi'
 import { customerApi } from '../api/customerApi'
 import { supplierApi } from '../api/supplierApi'
+import { quotationApi } from '../api/quotationApi'
+import { orderApi } from '../api/orderApi'
 
 const useSupplyDeliveryStore = create((set) => ({
   // ═════════════════════════════════════════════════════════════
@@ -208,6 +210,47 @@ const useSupplyDeliveryStore = create((set) => ({
       return { success: false, error: error.message }
     }
     set({ procurementVendors: data, procurementVendorsLoading: false })
+    return { success: true }
+  },
+
+  // ═════════════════════════════════════════════════════════════
+  // QUOTATIONS
+  // ═════════════════════════════════════════════════════════════
+  quotations: [],
+  quotationsLoading: false,
+
+  fetchQuotations: async (filters = {}) => {
+    set({ quotationsLoading: true })
+    const { data, error } = await quotationApi.listQuotations(filters)
+    if (error) {
+      set({ quotationsLoading: false })
+      return { success: false, error: error.message }
+    }
+    set({ quotations: data, quotationsLoading: false })
+    return { success: true }
+  },
+
+  deleteQuotation: async (id) => {
+    const { error } = await quotationApi.deleteQuotation(id)
+    if (error) return { success: false, error: error.message }
+    set((state) => ({ quotations: state.quotations.filter((q) => q.id !== id) }))
+    return { success: true }
+  },
+
+  // ═════════════════════════════════════════════════════════════
+  // ORDERS
+  // ═════════════════════════════════════════════════════════════
+  orders: [],
+  ordersLoading: false,
+
+  fetchOrders: async (filters = {}) => {
+    set({ ordersLoading: true })
+    const { data, error } = await orderApi.listOrders(filters)
+    if (error) {
+      set({ ordersLoading: false })
+      return { success: false, error: error.message }
+    }
+    set({ orders: data, ordersLoading: false })
     return { success: true }
   },
 }))
