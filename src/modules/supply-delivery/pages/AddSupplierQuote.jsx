@@ -4,7 +4,7 @@ import { motion } from 'framer-motion'
 import { ChevronRight, Save } from 'lucide-react'
 import toast from 'react-hot-toast'
 import Navbar from '../../../components/Navbar'
-import { useThemeStore } from '../../../store/themeStore'
+import useThemeStore from '../../../store/themeStore'
 import useSupplyDeliveryStore from '../store/supplyDeliveryStore'
 
 export default function AddSupplierQuote() {
@@ -35,7 +35,6 @@ export default function AddSupplierQuote() {
     fetchProcurementVendors()
   }, [enquiryId])
 
-  // Seed items from the order's lines
   useEffect(() => {
     const orderItems = currentEnquiry?.sd_orders?.sd_order_items || []
     if (orderItems.length && items.length === 0) {
@@ -50,7 +49,6 @@ export default function AddSupplierQuote() {
     }
   }, [currentEnquiry])
 
-  // Auto-pick supplier name from picker
   useEffect(() => {
     if (supplierType === 'external_supplier') {
       const s = suppliers.find((x) => x.id === supplierId)
@@ -110,7 +108,12 @@ export default function AddSupplierQuote() {
   }
 
   if (enquiryLoading || !currentEnquiry) {
-    return <div className={isDark ? 'dark' : ''}><Navbar /><div className="text-center py-12 text-gray-500">Loading…</div></div>
+    return (
+      <div className={isDark ? 'dark' : ''}>
+        <Navbar />
+        <div className="text-center py-12 text-gray-500">Loading…</div>
+      </div>
+    )
   }
 
   const supplierOptions = supplierType === 'external_supplier' ? suppliers : procurementVendors
@@ -137,16 +140,22 @@ export default function AddSupplierQuote() {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label className="block text-sm font-medium mb-1">Supplier type</label>
-                  <select value={supplierType} onChange={(e) => { setSupplierType(e.target.value); setSupplierId('') }}
-                    className="neu-inset w-full px-3 py-2 rounded-lg bg-transparent">
+                  <select
+                    value={supplierType}
+                    onChange={(e) => { setSupplierType(e.target.value); setSupplierId('') }}
+                    className="neu-inset w-full px-3 py-2 rounded-lg bg-transparent"
+                  >
                     <option value="external_supplier">External supplier</option>
                     <option value="procurement_vendor">Procurement vendor (read-only)</option>
                   </select>
                 </div>
                 <div>
                   <label className="block text-sm font-medium mb-1">Supplier</label>
-                  <select value={supplierId} onChange={(e) => setSupplierId(e.target.value)}
-                    className="neu-inset w-full px-3 py-2 rounded-lg bg-transparent">
+                  <select
+                    value={supplierId}
+                    onChange={(e) => setSupplierId(e.target.value)}
+                    className="neu-inset w-full px-3 py-2 rounded-lg bg-transparent"
+                  >
                     <option value="">— select —</option>
                     {supplierOptions.map((s) => (
                       <option key={s.id} value={s.id}>
@@ -157,36 +166,55 @@ export default function AddSupplierQuote() {
                 </div>
                 <div>
                   <label className="block text-sm font-medium mb-1">Quote reference</label>
-                  <input value={quoteRef} onChange={(e) => setQuoteRef(e.target.value)}
-                    className="neu-inset w-full px-3 py-2 rounded-lg bg-transparent" />
+                  <input
+                    value={quoteRef}
+                    onChange={(e) => setQuoteRef(e.target.value)}
+                    className="neu-inset w-full px-3 py-2 rounded-lg bg-transparent"
+                  />
                 </div>
                 <div>
                   <label className="block text-sm font-medium mb-1">Valid until</label>
-                  <input type="date" value={validUntil} onChange={(e) => setValidUntil(e.target.value)}
-                    className="neu-inset w-full px-3 py-2 rounded-lg bg-transparent" />
+                  <input
+                    type="date"
+                    value={validUntil}
+                    onChange={(e) => setValidUntil(e.target.value)}
+                    className="neu-inset w-full px-3 py-2 rounded-lg bg-transparent"
+                  />
                 </div>
                 <div>
                   <label className="block text-sm font-medium mb-1">Lead time (days)</label>
-                  <input type="number" min="0" value={leadTime} onChange={(e) => setLeadTime(e.target.value)}
-                    className="neu-inset w-full px-3 py-2 rounded-lg bg-transparent" />
+                  <input
+                    type="number" min="0" value={leadTime}
+                    onChange={(e) => setLeadTime(e.target.value)}
+                    className="neu-inset w-full px-3 py-2 rounded-lg bg-transparent"
+                  />
                 </div>
                 <div>
                   <label className="block text-sm font-medium mb-1">Availability</label>
-                  <input value={availability} onChange={(e) => setAvailability(e.target.value)}
+                  <input
+                    value={availability}
+                    onChange={(e) => setAvailability(e.target.value)}
                     placeholder="e.g. in stock, 7-day lead"
-                    className="neu-inset w-full px-3 py-2 rounded-lg bg-transparent" />
+                    className="neu-inset w-full px-3 py-2 rounded-lg bg-transparent"
+                  />
                 </div>
                 <div>
                   <label className="block text-sm font-medium mb-1">Delivery cost (ZAR)</label>
-                  <input type="number" min="0" step="0.01" value={deliveryCost}
+                  <input
+                    type="number" min="0" step="0.01" value={deliveryCost}
                     onChange={(e) => setDeliveryCost(e.target.value)}
-                    className="neu-inset w-full px-3 py-2 rounded-lg bg-transparent" />
+                    className="neu-inset w-full px-3 py-2 rounded-lg bg-transparent"
+                  />
                 </div>
               </div>
               <div>
                 <label className="block text-sm font-medium mb-1">Notes</label>
-                <textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={2}
-                  className="neu-inset w-full px-3 py-2 rounded-lg bg-transparent" />
+                <textarea
+                  value={notes}
+                  onChange={(e) => setNotes(e.target.value)}
+                  rows={2}
+                  className="neu-inset w-full px-3 py-2 rounded-lg bg-transparent"
+                />
               </div>
             </div>
 
@@ -207,22 +235,28 @@ export default function AddSupplierQuote() {
                     <tr key={it.order_item_id} className="border-t dark:border-gray-700">
                       <td className="px-3 py-2">{it.description}</td>
                       <td className="px-3 py-2">
-                        <input type="number" min="0" step="0.001" value={it.quantity}
+                        <input
+                          type="number" min="0" step="0.001" value={it.quantity}
                           onChange={(e) => updateItem(idx, 'quantity', e.target.value)}
-                          className="neu-inset w-full px-2 py-1 rounded bg-transparent" />
+                          className="neu-inset w-full px-2 py-1 rounded bg-transparent"
+                        />
                       </td>
                       <td className="px-3 py-2">
-                        <input type="number" min="0" step="0.01" value={it.unit_cost}
+                        <input
+                          type="number" min="0" step="0.01" value={it.unit_cost}
                           onChange={(e) => updateItem(idx, 'unit_cost', e.target.value)}
-                          className="neu-inset w-full px-2 py-1 rounded bg-transparent" />
+                          className="neu-inset w-full px-2 py-1 rounded bg-transparent"
+                        />
                       </td>
                       <td className="px-3 py-2 font-mono">
                         R {Number(it.line_total || 0).toLocaleString('en-ZA', { minimumFractionDigits: 2 })}
                       </td>
                       <td className="px-3 py-2">
-                        <input type="number" min="0" step="0.001" value={it.available_quantity}
+                        <input
+                          type="number" min="0" step="0.001" value={it.available_quantity}
                           onChange={(e) => updateItem(idx, 'available_quantity', e.target.value)}
-                          className="neu-inset w-full px-2 py-1 rounded bg-transparent" />
+                          className="neu-inset w-full px-2 py-1 rounded bg-transparent"
+                        />
                       </td>
                     </tr>
                   ))}
@@ -237,12 +271,18 @@ export default function AddSupplierQuote() {
             </div>
 
             <div className="flex gap-2">
-              <button type="submit" disabled={saving}
-                className="neu-raised px-5 py-2 rounded-lg bg-[#0D5F89] text-white flex items-center gap-2 disabled:opacity-50">
+              <button
+                type="submit"
+                disabled={saving}
+                className="neu-raised px-5 py-2 rounded-lg bg-[#0D5F89] text-white flex items-center gap-2 disabled:opacity-50"
+              >
                 <Save className="w-4 h-4" /> {saving ? 'Saving…' : 'Save Quote'}
               </button>
-              <button type="button" onClick={() => navigate(`/supply-delivery/enquiries/${enquiryId}`)}
-                className="neu-raised px-5 py-2 rounded-lg">
+              <button
+                type="button"
+                onClick={() => navigate(`/supply-delivery/enquiries/${enquiryId}`)}
+                className="neu-raised px-5 py-2 rounded-lg"
+              >
                 Cancel
               </button>
             </div>
