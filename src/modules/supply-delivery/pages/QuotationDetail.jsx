@@ -349,16 +349,8 @@ export default function QuotationDetail() {
               {(quotation.sd_quotation_items || []).map((it, idx) => (
                 <tr key={it.id}>
                   <td className="px-4 py-3 text-sm text-slate-500 dark:text-slate-400">{idx + 1}</td>
-                  <td className="px-4 py-3 text-sm">
-                    <div className="text-slate-800 dark:text-white font-medium">{it.description}</div>
-                    {it.sd_products?.sku && (
-                      <div className="text-xs font-mono text-slate-400">{it.sd_products.sku}</div>
-                    )}
-                    {it.price_overridden && it.override_reason && (
-                      <div className="text-xs text-amber-600 dark:text-amber-400 mt-1">
-                        Override: {it.override_reason}
-                      </div>
-                    )}
+                  <td className="px-4 py-3 text-sm text-slate-800 dark:text-white font-medium">
+                    {it.description}
                   </td>
                   <td className="px-4 py-3 text-sm text-center text-slate-600 dark:text-slate-400">{formatQty(it.quantity)}</td>
                   <td className="px-4 py-3 text-sm text-right text-slate-600 dark:text-slate-400">{formatZAR(it.unit_price)}</td>
