@@ -28,6 +28,8 @@ import DeliveryDetail from '../pages/DeliveryDetail'
 import Invoices from '../pages/Invoices'
 import InvoiceDetail from '../pages/InvoiceDetail'
 import GenerateInvoice from '../pages/GenerateInvoice'
+import Reports from '../pages/Reports'
+import AuditLog from '../pages/AuditLog'
 
 export default function SupplyDeliveryRoutes() {
   return (
@@ -86,6 +88,10 @@ export default function SupplyDeliveryRoutes() {
       <Route path="invoices" element={<Invoices />} />
       <Route path="invoices/new" element={<GenerateInvoice />} />
       <Route path="invoices/:id" element={<InvoiceDetail />} />
+
+      {/* Reports & Audit (Phase 10) */}
+      <Route path="reports" element={<Reports />} />
+      <Route path="audit" element={<AuditLog />} />
 
       <Route path="*" element={<Navigate to="/supply-delivery" replace />} />
     </Routes>
