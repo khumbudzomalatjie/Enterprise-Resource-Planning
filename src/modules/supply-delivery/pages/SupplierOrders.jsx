@@ -3,7 +3,7 @@ import { Link, useNavigate } from 'react-router-dom'
 import { motion } from 'framer-motion'
 import { ChevronRight, Truck } from 'lucide-react'
 import Navbar from '../../../components/Navbar'
-import { useThemeStore } from '../../../store/themeStore'
+import useThemeStore from '../../../store/themeStore'
 import useSupplyDeliveryStore from '../store/supplyDeliveryStore'
 
 const STATUS_COLORS = {
@@ -72,9 +72,11 @@ export default function SupplierOrders() {
                 </thead>
                 <tbody>
                   {supplierOrders.map((so) => (
-                    <tr key={so.id}
+                    <tr
+                      key={so.id}
                       onClick={() => navigate(`/supply-delivery/supplier-orders/${so.id}`)}
-                      className="border-t dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-800 cursor-pointer">
+                      className="border-t dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-800 cursor-pointer"
+                    >
                       <td className="px-4 py-3 font-mono">{so.supplier_order_number}</td>
                       <td className="px-4 py-3 font-mono">{so.sd_orders?.order_number || '—'}</td>
                       <td className="px-4 py-3">{so.supplier_name}</td>
