@@ -1,12 +1,19 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { motion } from 'framer-motion'
-import { ChevronRight, BarChart3, AlertTriangle, TrendingUp, Truck, Users } from 'lucide-react'
+import {
+  ChevronRight, BarChart3, AlertTriangle, TrendingUp, Truck, Users,
+  Sparkles, Sun, Moon,
+} from 'lucide-react'
 import Navbar from '../../../components/Navbar'
 import useThemeStore from '../../../store/themeStore'
 import useSupplyDeliveryStore from '../store/supplyDeliveryStore'
 
-const zar = (n) => 'R ' + Number(n || 0).toLocaleString('en-ZA', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+const formatZAR = (amount) =>
+  new Intl.NumberFormat('en-ZA', {
+    style: 'currency', currency: 'ZAR',
+    minimumFractionDigits: 2, maximumFractionDigits: 2,
+  }).format(amount || 0)
 
 const TABS = [
   { key: 'aging',        label: 'Aging Debtors',       icon: AlertTriangle },
@@ -15,23 +22,16 @@ const TABS = [
   { key: 'delivery',     label: 'Delivery Performance', icon: Truck },
 ]
 
-const BUCKET_COLORS = {
-  current: 'bg-emerald-100 text-emerald-700',
-  '1-30':  'bg-blue-100 text-blue-700',
-  '31-60': 'bg-amber-100 text-amber-700',
-  '61-90': 'bg-orange-100 text-orange-700',
-  '90+':   'bg-red-100 text-red-700',
-}
-
-const SEVERITY_BADGE = {
-  info: 'bg-blue-100 text-blue-700',
-  warning: 'bg-amber-100 text-amber-700',
-  error: 'bg-red-100 text-red-700',
-  critical: 'bg-red-600 text-white',
+const BUCKET_BADGES = {
+  current: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400',
+  '1-30':  'bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400',
+  '31-60': 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400',
+  '61-90': 'bg-orange-100 text-orange-700 dark:bg-orange-900/30 dark:text-orange-400',
+  '90+':   'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400',
 }
 
 export default function Reports() {
-  const { isDark } = useThemeStore()
+  const { isDark, toggleTheme } = useThemeStore()
   const [tab, setTab] = useState('aging')
   const [from, setFrom] = useState(() => {
     const d = new Date(); d.setDate(d.getDate() - 90)
@@ -66,7 +66,6 @@ export default function Reports() {
     return {
       revenue, cost, margin,
       marginPct: revenue > 0 ? (margin / revenue * 100) : 0,
-      count: profitabilityReport.length,
     }
   }, [profitabilityReport])
 
@@ -85,173 +84,210 @@ export default function Reports() {
   const showDateFilter = tab !== 'aging'
 
   return (
-    <div className={isDark ? 'dark' : ''}>
+    <div className={`min-h-screen font-['Inter'] transition-colors duration-300 ${isDark ? 'dark' : ''}`}>
       <Navbar />
-      <div className="max-w-7xl mx-auto px-4 py-8">
-        <motion.div initial={{ opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }}>
-          <div className="flex items-center gap-2 text-sm text-gray-500 mb-2">
-            <Link to="/supply-delivery" className="hover:underline">Supply &amp; Delivery</Link>
-            <ChevronRight className="w-4 h-4" />
-            <span>Reports</span>
-          </div>
 
-          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6">
-            <h1 className="text-2xl font-bold flex items-center gap-2">
-              <BarChart3 className="w-6 h-6 text-emerald-400" />
+      <div className="fixed top-20 right-4 z-30 flex items-center gap-4">
+        <div className="neu-inset px-5 py-2 rounded-full flex items-center gap-2">
+          <Sparkles className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+          <span className="text-sm font-semibold tracking-wide text-emerald-800 dark:text-emerald-200 hidden sm:inline">SD</span>
+        </div>
+        <button onClick={toggleTheme}
+          className="neu-raised neu-btn w-12 h-12 rounded-2xl flex items-center justify-center hover:scale-110 transition-transform">
+          {isDark ? <Sun className="w-6 h-6 text-amber-400" /> : <Moon className="w-6 h-6 text-slate-600" />}
+        </button>
+      </div>
+
+      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-8 pb-16">
+        <div className="flex items-center gap-2 mb-6 text-sm">
+          <Link to="/supply-delivery" className="text-slate-500 hover:text-emerald-600 dark:text-slate-400">Supply &amp; Delivery</Link>
+          <ChevronRight className="w-4 h-4 text-slate-400" />
+          <span className="text-slate-800 dark:text-white font-medium">Reports</span>
+        </div>
+
+        <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }}
+          className="flex flex-col sm:flex-row items-start sm:items-center justify-between mb-8 gap-4">
+          <div>
+            <h1 className="text-3xl font-bold text-slate-800 dark:text-white flex items-center gap-3">
+              <BarChart3 className="w-8 h-8 text-emerald-600" />
               Reports
             </h1>
-
-            {showDateFilter && (
-              <div className="flex items-center gap-2 text-sm">
-                <label className="text-gray-500">From</label>
-                <input type="date" value={from} onChange={(e) => setFrom(e.target.value)}
-                  className="neu-inset px-3 py-1.5 rounded-lg bg-transparent" />
-                <label className="text-gray-500">To</label>
-                <input type="date" value={to} onChange={(e) => setTo(e.target.value)}
-                  className="neu-inset px-3 py-1.5 rounded-lg bg-transparent" />
-              </div>
-            )}
+            <p className="text-slate-500 dark:text-slate-400 mt-1">
+              Aging, profitability, supplier spend and delivery performance
+            </p>
           </div>
+          {showDateFilter && (
+            <div className="flex items-center gap-2 text-sm">
+              <label className="text-slate-500 dark:text-slate-400">From</label>
+              <input type="date" value={from} onChange={(e) => setFrom(e.target.value)}
+                className="px-3 py-2 neu-inset rounded-xl text-slate-700 dark:text-slate-300" />
+              <label className="text-slate-500 dark:text-slate-400">To</label>
+              <input type="date" value={to} onChange={(e) => setTo(e.target.value)}
+                className="px-3 py-2 neu-inset rounded-xl text-slate-700 dark:text-slate-300" />
+            </div>
+          )}
+        </motion.div>
 
-          {/* Tabs */}
-          <div className="flex flex-wrap gap-1 mb-6">
-            {TABS.map((t) => {
-              const Icon = t.icon
-              return (
-                <button
-                  key={t.key}
-                  onClick={() => setTab(t.key)}
-                  className={`px-3 py-2 rounded-lg text-sm font-medium flex items-center gap-1.5 ${
-                    tab === t.key ? 'bg-[#0D5F89] text-white' : 'neu-raised'
-                  }`}
-                >
-                  <Icon className="w-4 h-4" /> {t.label}
-                </button>
-              )
-            })}
-          </div>
+        {/* Tabs */}
+        <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.05 }}
+          className="flex flex-wrap gap-2 mb-6">
+          {TABS.map((t) => {
+            const Icon = t.icon
+            const active = tab === t.key
+            return (
+              <button
+                key={t.key}
+                onClick={() => setTab(t.key)}
+                className={`neu-raised neu-btn px-4 py-2.5 rounded-xl text-sm font-semibold flex items-center gap-2 transition-colors ${
+                  active
+                    ? 'bg-emerald-600 text-white hover:bg-emerald-700'
+                    : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700/50'
+                }`}
+              >
+                <Icon className="w-4 h-4" /> {t.label}
+              </button>
+            )
+          })}
+        </motion.div>
 
-          {/* ── AGING ─────────────────────────────────────── */}
-          {tab === 'aging' && (
-            <>
-              <div className="grid grid-cols-2 md:grid-cols-5 gap-3 mb-6">
-                {Object.entries(agingSummary).map(([bucket, amt]) => (
-                  <div key={bucket} className="neu-raised rounded-xl p-4">
-                    <div className="text-xs text-gray-500 mb-1">{bucket}</div>
-                    <div className="text-lg font-bold">{zar(amt)}</div>
-                  </div>
-                ))}
-              </div>
-
-              {agingLoading ? (
-                <div className="text-center py-12 text-gray-500">Loading…</div>
-              ) : agingReport.length === 0 ? (
-                <div className="neu-inset rounded-xl p-12 text-center text-gray-500">
-                  No outstanding invoices — nothing to age.
+        {/* ── AGING ─────────────────────────────────────── */}
+        {tab === 'aging' && (
+          <>
+            <div className="grid grid-cols-2 md:grid-cols-5 gap-3 mb-6">
+              {Object.entries(agingSummary).map(([bucket, amt]) => (
+                <div key={bucket} className="neu-raised rounded-2xl p-5">
+                  <div className="text-xs uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">{bucket}</div>
+                  <div className="text-lg font-bold text-slate-800 dark:text-white">{formatZAR(amt)}</div>
                 </div>
-              ) : (
-                <div className="neu-raised rounded-xl overflow-x-auto">
-                  <table className="w-full text-sm">
-                    <thead className="bg-gray-50 dark:bg-gray-800 text-left">
+              ))}
+            </div>
+
+            {agingLoading ? (
+              <div className="text-center py-12">
+                <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-emerald-600 mx-auto mb-4"></div>
+                <p className="text-slate-500 dark:text-slate-400">Loading aging report...</p>
+              </div>
+            ) : agingReport.length === 0 ? (
+              <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }}
+                className="text-center py-16 neu-raised rounded-3xl">
+                <AlertTriangle className="w-20 h-20 text-slate-300 dark:text-slate-600 mx-auto mb-4" />
+                <p className="text-slate-500 dark:text-slate-400 text-lg mb-2">No outstanding invoices</p>
+                <p className="text-slate-400 dark:text-slate-500 text-sm">Nothing to age right now</p>
+              </motion.div>
+            ) : (
+              <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }}
+                className="neu-raised rounded-2xl overflow-hidden">
+                <div className="overflow-x-auto">
+                  <table className="w-full">
+                    <thead className="bg-slate-100 dark:bg-slate-700/50">
                       <tr>
-                        <th className="px-3 py-2">Invoice</th>
-                        <th className="px-3 py-2">Customer</th>
-                        <th className="px-3 py-2">Due</th>
-                        <th className="px-3 py-2 text-right">Days Overdue</th>
-                        <th className="px-3 py-2">Bucket</th>
-                        <th className="px-3 py-2 text-right">Total</th>
-                        <th className="px-3 py-2 text-right">Paid</th>
-                        <th className="px-3 py-2 text-right">Balance</th>
+                        <th className="text-left px-4 py-3 text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-300">Invoice</th>
+                        <th className="text-left px-4 py-3 text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-300">Customer</th>
+                        <th className="text-left px-4 py-3 text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-300">Due</th>
+                        <th className="text-right px-4 py-3 text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-300">Days Overdue</th>
+                        <th className="text-center px-4 py-3 text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-300">Bucket</th>
+                        <th className="text-right px-4 py-3 text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-300">Total</th>
+                        <th className="text-right px-4 py-3 text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-300">Paid</th>
+                        <th className="text-right px-4 py-3 text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-300">Balance</th>
                       </tr>
                     </thead>
-                    <tbody>
+                    <tbody className="divide-y divide-slate-200 dark:divide-slate-700">
                       {agingReport.map((r) => (
-                        <tr key={r.invoice_id} className="border-t dark:border-gray-700">
-                          <td className="px-3 py-2 font-mono">{r.invoice_number}</td>
-                          <td className="px-3 py-2">{r.customer_name}</td>
-                          <td className="px-3 py-2">{r.due_date || '—'}</td>
-                          <td className="px-3 py-2 text-right">{r.days_overdue ?? '—'}</td>
-                          <td className="px-3 py-2">
-                            <span className={`px-2 py-0.5 rounded-full text-xs ${BUCKET_COLORS[r.bucket] || ''}`}>
+                        <tr key={r.invoice_id} className="hover:bg-slate-50 dark:hover:bg-slate-700/30 transition-colors">
+                          <td className="px-4 py-3 text-sm font-mono text-slate-700 dark:text-slate-300">{r.invoice_number}</td>
+                          <td className="px-4 py-3 text-sm text-slate-800 dark:text-white">{r.customer_name}</td>
+                          <td className="px-4 py-3 text-sm text-slate-600 dark:text-slate-400 whitespace-nowrap">{r.due_date || '—'}</td>
+                          <td className="px-4 py-3 text-sm text-right text-slate-600 dark:text-slate-400">{r.days_overdue ?? '—'}</td>
+                          <td className="px-4 py-3 text-center">
+                            <span className={`px-2 py-1 rounded-full text-xs font-medium ${BUCKET_BADGES[r.bucket] || ''}`}>
                               {r.bucket}
                             </span>
                           </td>
-                          <td className="px-3 py-2 text-right font-mono">{zar(r.total_amount)}</td>
-                          <td className="px-3 py-2 text-right font-mono">{zar(r.amount_paid)}</td>
-                          <td className="px-3 py-2 text-right font-mono font-semibold">{zar(r.balance)}</td>
+                          <td className="px-4 py-3 text-sm text-right font-mono text-slate-600 dark:text-slate-400">{formatZAR(r.total_amount)}</td>
+                          <td className="px-4 py-3 text-sm text-right font-mono text-slate-600 dark:text-slate-400">{formatZAR(r.amount_paid)}</td>
+                          <td className="px-4 py-3 text-sm text-right font-mono font-semibold text-slate-800 dark:text-white">{formatZAR(r.balance)}</td>
                         </tr>
                       ))}
                     </tbody>
                   </table>
                 </div>
-              )}
-            </>
-          )}
+              </motion.div>
+            )}
+          </>
+        )}
 
-          {/* ── PROFITABILITY ─────────────────────────────── */}
-          {tab === 'profitability' && (
-            <>
-              <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-6">
-                <div className="neu-raised rounded-xl p-4">
-                  <div className="text-xs text-gray-500">Revenue</div>
-                  <div className="text-lg font-bold">{zar(profitSummary.revenue)}</div>
-                </div>
-                <div className="neu-raised rounded-xl p-4">
-                  <div className="text-xs text-gray-500">Cost</div>
-                  <div className="text-lg font-bold">{zar(profitSummary.cost)}</div>
-                </div>
-                <div className="neu-raised rounded-xl p-4">
-                  <div className="text-xs text-gray-500">Margin</div>
-                  <div className={`text-lg font-bold ${profitSummary.margin >= 0 ? 'text-emerald-500' : 'text-red-500'}`}>
-                    {zar(profitSummary.margin)}
-                  </div>
-                </div>
-                <div className="neu-raised rounded-xl p-4">
-                  <div className="text-xs text-gray-500">Margin %</div>
-                  <div className={`text-lg font-bold ${profitSummary.marginPct >= 0 ? 'text-emerald-500' : 'text-red-500'}`}>
-                    {profitSummary.marginPct.toFixed(1)}%
-                  </div>
+        {/* ── PROFITABILITY ─────────────────────────────── */}
+        {tab === 'profitability' && (
+          <>
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-6">
+              <div className="neu-raised rounded-2xl p-5">
+                <div className="text-xs uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">Revenue</div>
+                <div className="text-lg font-bold text-slate-800 dark:text-white">{formatZAR(profitSummary.revenue)}</div>
+              </div>
+              <div className="neu-raised rounded-2xl p-5">
+                <div className="text-xs uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">Cost</div>
+                <div className="text-lg font-bold text-slate-800 dark:text-white">{formatZAR(profitSummary.cost)}</div>
+              </div>
+              <div className="neu-raised rounded-2xl p-5">
+                <div className="text-xs uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">Margin</div>
+                <div className={`text-lg font-bold ${profitSummary.margin >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-600 dark:text-red-400'}`}>
+                  {formatZAR(profitSummary.margin)}
                 </div>
               </div>
-
-              {profitabilityLoading ? (
-                <div className="text-center py-12 text-gray-500">Loading…</div>
-              ) : profitabilityReport.length === 0 ? (
-                <div className="neu-inset rounded-xl p-12 text-center text-gray-500">
-                  No orders in the selected range.
+              <div className="neu-raised rounded-2xl p-5">
+                <div className="text-xs uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">Margin %</div>
+                <div className={`text-lg font-bold ${profitSummary.marginPct >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-600 dark:text-red-400'}`}>
+                  {profitSummary.marginPct.toFixed(1)}%
                 </div>
-              ) : (
-                <div className="neu-raised rounded-xl overflow-x-auto">
-                  <table className="w-full text-sm">
-                    <thead className="bg-gray-50 dark:bg-gray-800 text-left">
+              </div>
+            </div>
+
+            {profitabilityLoading ? (
+              <div className="text-center py-12">
+                <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-emerald-600 mx-auto mb-4"></div>
+                <p className="text-slate-500 dark:text-slate-400">Loading profitability...</p>
+              </div>
+            ) : profitabilityReport.length === 0 ? (
+              <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }}
+                className="text-center py-16 neu-raised rounded-3xl">
+                <TrendingUp className="w-20 h-20 text-slate-300 dark:text-slate-600 mx-auto mb-4" />
+                <p className="text-slate-500 dark:text-slate-400 text-lg mb-2">No orders in the selected range</p>
+                <p className="text-slate-400 dark:text-slate-500 text-sm">Try widening the date filter</p>
+              </motion.div>
+            ) : (
+              <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }}
+                className="neu-raised rounded-2xl overflow-hidden">
+                <div className="overflow-x-auto">
+                  <table className="w-full">
+                    <thead className="bg-slate-100 dark:bg-slate-700/50">
                       <tr>
-                        <th className="px-3 py-2">Order</th>
-                        <th className="px-3 py-2">Customer</th>
-                        <th className="px-3 py-2">Date</th>
-                        <th className="px-3 py-2">Status</th>
-                        <th className="px-3 py-2 text-right">Revenue</th>
-                        <th className="px-3 py-2 text-right">Cost</th>
-                        <th className="px-3 py-2 text-right">Margin</th>
-                        <th className="px-3 py-2 text-right">Margin %</th>
+                        <th className="text-left px-4 py-3 text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-300">Order</th>
+                        <th className="text-left px-4 py-3 text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-300">Customer</th>
+                        <th className="text-left px-4 py-3 text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-300">Date</th>
+                        <th className="text-left px-4 py-3 text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-300">Status</th>
+                        <th className="text-right px-4 py-3 text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-300">Revenue</th>
+                        <th className="text-right px-4 py-3 text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-300">Cost</th>
+                        <th className="text-right px-4 py-3 text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-300">Margin</th>
+                        <th className="text-right px-4 py-3 text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-300">Margin %</th>
                       </tr>
                     </thead>
-                    <tbody>
+                    <tbody className="divide-y divide-slate-200 dark:divide-slate-700">
                       {profitabilityReport.map((r) => (
-                        <tr key={r.order_id} className="border-t dark:border-gray-700">
-                          <td className="px-3 py-2 font-mono">
-                            <Link to={`/supply-delivery/orders/${r.order_id}`} className="hover:underline">
+                        <tr key={r.order_id} className="hover:bg-slate-50 dark:hover:bg-slate-700/30 transition-colors">
+                          <td className="px-4 py-3 text-sm font-mono text-slate-700 dark:text-slate-300">
+                            <Link to={`/supply-delivery/orders/${r.order_id}`} className="hover:text-emerald-600 dark:hover:text-emerald-400">
                               {r.order_number}
                             </Link>
                           </td>
-                          <td className="px-3 py-2">{r.customer_name}</td>
-                          <td className="px-3 py-2">{r.order_date}</td>
-                          <td className="px-3 py-2 text-xs">{r.status?.replace(/_/g, ' ')}</td>
-                          <td className="px-3 py-2 text-right font-mono">{zar(r.revenue)}</td>
-                          <td className="px-3 py-2 text-right font-mono">{zar(r.cost)}</td>
-                          <td className={`px-3 py-2 text-right font-mono ${Number(r.margin) >= 0 ? 'text-emerald-500' : 'text-red-500'}`}>
-                            {zar(r.margin)}
+                          <td className="px-4 py-3 text-sm text-slate-800 dark:text-white">{r.customer_name}</td>
+                          <td className="px-4 py-3 text-sm text-slate-600 dark:text-slate-400 whitespace-nowrap">{r.order_date}</td>
+                          <td className="px-4 py-3 text-xs text-slate-600 dark:text-slate-400 capitalize">{r.status?.replace(/_/g, ' ')}</td>
+                          <td className="px-4 py-3 text-sm text-right font-mono text-slate-800 dark:text-white">{formatZAR(r.revenue)}</td>
+                          <td className="px-4 py-3 text-sm text-right font-mono text-slate-600 dark:text-slate-400">{formatZAR(r.cost)}</td>
+                          <td className={`px-4 py-3 text-sm text-right font-mono ${Number(r.margin) >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-600 dark:text-red-400'}`}>
+                            {formatZAR(r.margin)}
                           </td>
-                          <td className={`px-3 py-2 text-right ${Number(r.margin_pct) >= 0 ? 'text-emerald-500' : 'text-red-500'}`}>
+                          <td className={`px-4 py-3 text-sm text-right ${Number(r.margin_pct) >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-600 dark:text-red-400'}`}>
                             {Number(r.margin_pct || 0).toFixed(1)}%
                           </td>
                         </tr>
@@ -259,127 +295,149 @@ export default function Reports() {
                     </tbody>
                   </table>
                 </div>
-              )}
-            </>
-          )}
+              </motion.div>
+            )}
+          </>
+        )}
 
-          {/* ── SUPPLIER SPEND ────────────────────────────── */}
-          {tab === 'supplier' && (
-            <>
-              <div className="neu-raised rounded-xl p-4 mb-6 inline-block">
-                <div className="text-xs text-gray-500">Total spend</div>
-                <div className="text-lg font-bold">{zar(spendTotal)}</div>
+        {/* ── SUPPLIER SPEND ────────────────────────────── */}
+        {tab === 'supplier' && (
+          <>
+            <div className="neu-raised rounded-2xl p-5 mb-6 inline-block">
+              <div className="text-xs uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">Total Spend</div>
+              <div className="text-lg font-bold text-slate-800 dark:text-white">{formatZAR(spendTotal)}</div>
+            </div>
+
+            {supplierSpendLoading ? (
+              <div className="text-center py-12">
+                <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-emerald-600 mx-auto mb-4"></div>
+                <p className="text-slate-500 dark:text-slate-400">Loading supplier spend...</p>
               </div>
-
-              {supplierSpendLoading ? (
-                <div className="text-center py-12 text-gray-500">Loading…</div>
-              ) : supplierSpendReport.length === 0 ? (
-                <div className="neu-inset rounded-xl p-12 text-center text-gray-500">
-                  No supplier orders in the selected range.
-                </div>
-              ) : (
-                <div className="neu-raised rounded-xl overflow-x-auto">
-                  <table className="w-full text-sm">
-                    <thead className="bg-gray-50 dark:bg-gray-800 text-left">
+            ) : supplierSpendReport.length === 0 ? (
+              <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }}
+                className="text-center py-16 neu-raised rounded-3xl">
+                <Users className="w-20 h-20 text-slate-300 dark:text-slate-600 mx-auto mb-4" />
+                <p className="text-slate-500 dark:text-slate-400 text-lg mb-2">No supplier orders in the range</p>
+                <p className="text-slate-400 dark:text-slate-500 text-sm">Try widening the date filter</p>
+              </motion.div>
+            ) : (
+              <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }}
+                className="neu-raised rounded-2xl overflow-hidden">
+                <div className="overflow-x-auto">
+                  <table className="w-full">
+                    <thead className="bg-slate-100 dark:bg-slate-700/50">
                       <tr>
-                        <th className="px-3 py-2">Supplier</th>
-                        <th className="px-3 py-2">Type</th>
-                        <th className="px-3 py-2 text-right">Orders</th>
-                        <th className="px-3 py-2 text-right">Items cost</th>
-                        <th className="px-3 py-2 text-right">Delivery</th>
-                        <th className="px-3 py-2 text-right">Total</th>
+                        <th className="text-left px-4 py-3 text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-300">Supplier</th>
+                        <th className="text-left px-4 py-3 text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-300">Type</th>
+                        <th className="text-right px-4 py-3 text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-300">Orders</th>
+                        <th className="text-right px-4 py-3 text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-300">Items Cost</th>
+                        <th className="text-right px-4 py-3 text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-300">Delivery</th>
+                        <th className="text-right px-4 py-3 text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-300">Total</th>
                       </tr>
                     </thead>
-                    <tbody>
+                    <tbody className="divide-y divide-slate-200 dark:divide-slate-700">
                       {supplierSpendReport.map((r, idx) => (
-                        <tr key={idx} className="border-t dark:border-gray-700">
-                          <td className="px-3 py-2 font-semibold">{r.supplier_name}</td>
-                          <td className="px-3 py-2 text-xs capitalize">{r.supplier_type?.replace(/_/g, ' ')}</td>
-                          <td className="px-3 py-2 text-right">{r.order_count}</td>
-                          <td className="px-3 py-2 text-right font-mono">{zar(r.total_cost)}</td>
-                          <td className="px-3 py-2 text-right font-mono">{zar(r.total_delivery_cost)}</td>
-                          <td className="px-3 py-2 text-right font-mono font-semibold">{zar(r.grand_total)}</td>
+                        <tr key={idx} className="hover:bg-slate-50 dark:hover:bg-slate-700/30 transition-colors">
+                          <td className="px-4 py-3 text-sm font-semibold text-slate-800 dark:text-white">{r.supplier_name}</td>
+                          <td className="px-4 py-3 text-xs text-slate-600 dark:text-slate-400 capitalize">{r.supplier_type?.replace(/_/g, ' ')}</td>
+                          <td className="px-4 py-3 text-sm text-right text-slate-800 dark:text-white">{r.order_count}</td>
+                          <td className="px-4 py-3 text-sm text-right font-mono text-slate-600 dark:text-slate-400">{formatZAR(r.total_cost)}</td>
+                          <td className="px-4 py-3 text-sm text-right font-mono text-slate-600 dark:text-slate-400">{formatZAR(r.total_delivery_cost)}</td>
+                          <td className="px-4 py-3 text-sm text-right font-mono font-semibold text-slate-800 dark:text-white">{formatZAR(r.grand_total)}</td>
                         </tr>
                       ))}
                     </tbody>
                   </table>
                 </div>
-              )}
-            </>
-          )}
+              </motion.div>
+            )}
+          </>
+        )}
 
-          {/* ── DELIVERY PERFORMANCE ──────────────────────── */}
-          {tab === 'delivery' && (
-            <>
-              <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-6">
-                <div className="neu-raised rounded-xl p-4">
-                  <div className="text-xs text-gray-500">Total deliveries</div>
-                  <div className="text-lg font-bold">{deliverySummary.total}</div>
-                </div>
-                <div className="neu-raised rounded-xl p-4">
-                  <div className="text-xs text-gray-500">On time</div>
-                  <div className="text-lg font-bold text-emerald-500">{deliverySummary.onTime}</div>
-                </div>
-                <div className="neu-raised rounded-xl p-4">
-                  <div className="text-xs text-gray-500">Late</div>
-                  <div className="text-lg font-bold text-red-500">{deliverySummary.late}</div>
-                </div>
-                <div className="neu-raised rounded-xl p-4">
-                  <div className="text-xs text-gray-500">On-time %</div>
-                  <div className="text-lg font-bold">{deliverySummary.pct.toFixed(1)}%</div>
-                </div>
+        {/* ── DELIVERY PERFORMANCE ──────────────────────── */}
+        {tab === 'delivery' && (
+          <>
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-6">
+              <div className="neu-raised rounded-2xl p-5">
+                <div className="text-xs uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">Total Deliveries</div>
+                <div className="text-lg font-bold text-slate-800 dark:text-white">{deliverySummary.total}</div>
               </div>
+              <div className="neu-raised rounded-2xl p-5">
+                <div className="text-xs uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">On Time</div>
+                <div className="text-lg font-bold text-emerald-600 dark:text-emerald-400">{deliverySummary.onTime}</div>
+              </div>
+              <div className="neu-raised rounded-2xl p-5">
+                <div className="text-xs uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">Late</div>
+                <div className="text-lg font-bold text-red-600 dark:text-red-400">{deliverySummary.late}</div>
+              </div>
+              <div className="neu-raised rounded-2xl p-5">
+                <div className="text-xs uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">On-Time %</div>
+                <div className="text-lg font-bold text-slate-800 dark:text-white">{deliverySummary.pct.toFixed(1)}%</div>
+              </div>
+            </div>
 
-              {deliveryPerformanceLoading ? (
-                <div className="text-center py-12 text-gray-500">Loading…</div>
-              ) : deliveryPerformanceReport.length === 0 ? (
-                <div className="neu-inset rounded-xl p-12 text-center text-gray-500">
-                  No deliveries in the selected range.
-                </div>
-              ) : (
-                <div className="neu-raised rounded-xl overflow-x-auto">
-                  <table className="w-full text-sm">
-                    <thead className="bg-gray-50 dark:bg-gray-800 text-left">
+            {deliveryPerformanceLoading ? (
+              <div className="text-center py-12">
+                <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-emerald-600 mx-auto mb-4"></div>
+                <p className="text-slate-500 dark:text-slate-400">Loading delivery performance...</p>
+              </div>
+            ) : deliveryPerformanceReport.length === 0 ? (
+              <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }}
+                className="text-center py-16 neu-raised rounded-3xl">
+                <Truck className="w-20 h-20 text-slate-300 dark:text-slate-600 mx-auto mb-4" />
+                <p className="text-slate-500 dark:text-slate-400 text-lg mb-2">No deliveries in the range</p>
+                <p className="text-slate-400 dark:text-slate-500 text-sm">Try widening the date filter</p>
+              </motion.div>
+            ) : (
+              <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }}
+                className="neu-raised rounded-2xl overflow-hidden">
+                <div className="overflow-x-auto">
+                  <table className="w-full">
+                    <thead className="bg-slate-100 dark:bg-slate-700/50">
                       <tr>
-                        <th className="px-3 py-2">Delivery</th>
-                        <th className="px-3 py-2">Order</th>
-                        <th className="px-3 py-2">Method</th>
-                        <th className="px-3 py-2">Expected</th>
-                        <th className="px-3 py-2">Actual</th>
-                        <th className="px-3 py-2 text-right">Days</th>
-                        <th className="px-3 py-2">On-time</th>
+                        <th className="text-left px-4 py-3 text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-300">Delivery</th>
+                        <th className="text-left px-4 py-3 text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-300">Order</th>
+                        <th className="text-left px-4 py-3 text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-300">Method</th>
+                        <th className="text-left px-4 py-3 text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-300">Expected</th>
+                        <th className="text-left px-4 py-3 text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-300">Actual</th>
+                        <th className="text-right px-4 py-3 text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-300">Days</th>
+                        <th className="text-center px-4 py-3 text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-300">On-time</th>
                       </tr>
                     </thead>
-                    <tbody>
+                    <tbody className="divide-y divide-slate-200 dark:divide-slate-700">
                       {deliveryPerformanceReport.map((r) => (
-                        <tr key={r.delivery_id} className="border-t dark:border-gray-700">
-                          <td className="px-3 py-2 font-mono">
-                            <Link to={`/supply-delivery/deliveries/${r.delivery_id}`} className="hover:underline">
+                        <tr key={r.delivery_id} className="hover:bg-slate-50 dark:hover:bg-slate-700/30 transition-colors">
+                          <td className="px-4 py-3 text-sm font-mono text-slate-700 dark:text-slate-300">
+                            <Link to={`/supply-delivery/deliveries/${r.delivery_id}`} className="hover:text-emerald-600 dark:hover:text-emerald-400">
                               {r.delivery_number}
                             </Link>
                           </td>
-                          <td className="px-3 py-2 font-mono">{r.order_number}</td>
-                          <td className="px-3 py-2 text-xs capitalize">{r.method?.replace(/_/g, ' ')}</td>
-                          <td className="px-3 py-2">{r.expected_date || '—'}</td>
-                          <td className="px-3 py-2">{r.actual_date || '—'}</td>
-                          <td className={`px-3 py-2 text-right ${r.days_variance > 0 ? 'text-red-500' : r.days_variance < 0 ? 'text-emerald-500' : ''}`}>
+                          <td className="px-4 py-3 text-sm font-mono text-slate-600 dark:text-slate-400">{r.order_number}</td>
+                          <td className="px-4 py-3 text-xs text-slate-600 dark:text-slate-400 capitalize">{r.method?.replace(/_/g, ' ')}</td>
+                          <td className="px-4 py-3 text-sm text-slate-600 dark:text-slate-400 whitespace-nowrap">{r.expected_date || '—'}</td>
+                          <td className="px-4 py-3 text-sm text-slate-600 dark:text-slate-400 whitespace-nowrap">{r.actual_date || '—'}</td>
+                          <td className={`px-4 py-3 text-sm text-right ${
+                            r.days_variance > 0 ? 'text-red-600 dark:text-red-400' :
+                            r.days_variance < 0 ? 'text-emerald-600 dark:text-emerald-400' :
+                            'text-slate-600 dark:text-slate-400'
+                          }`}>
                             {r.days_variance ?? '—'}
                           </td>
-                          <td className="px-3 py-2">
-                            {r.on_time === true && <span className="text-emerald-500">✓</span>}
-                            {r.on_time === false && <span className="text-red-500">✗</span>}
-                            {r.on_time === null && <span className="text-gray-400">—</span>}
+                          <td className="px-4 py-3 text-center">
+                            {r.on_time === true && <span className="text-emerald-600 dark:text-emerald-400 font-bold">✓</span>}
+                            {r.on_time === false && <span className="text-red-600 dark:text-red-400 font-bold">✗</span>}
+                            {r.on_time === null && <span className="text-slate-400">—</span>}
                           </td>
                         </tr>
                       ))}
                     </tbody>
                   </table>
                 </div>
-              )}
-            </>
-          )}
-        </motion.div>
-      </div>
+              </motion.div>
+            )}
+          </>
+        )}
+      </main>
     </div>
   )
 }
