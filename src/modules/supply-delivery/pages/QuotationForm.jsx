@@ -7,7 +7,7 @@ import useSupplyDeliveryStore from '../store/supplyDeliveryStore'
 import { quotationApi } from '../api/quotationApi'
 import toast from 'react-hot-toast'
 import {
-  ChevronRight, Sparkles, Sun, Moon, FileText, Save, X, Plus, Trash2, RefreshCw
+  ChevronRight, Sparkles, Sun, Moon, FileText, Save, X, Plus, Trash2
 } from 'lucide-react'
 
 const round2 = (n) => Math.round((Number(n) || 0) * 100) / 100
@@ -32,7 +32,7 @@ export default function QuotationForm({ mode = 'create' }) {
   const { id } = useParams()
   const navigate = useNavigate()
   const { isDark, toggleTheme } = useThemeStore()
-  const { customers, fetchCustomers, products, fetchProducts } = useSupplyDeliveryStore()
+  const { customers, fetchCustomers } = useSupplyDeliveryStore()
 
   const [form, setForm] = useState({
     customer_id: '',
@@ -51,7 +51,6 @@ export default function QuotationForm({ mode = 'create' }) {
 
   useEffect(() => {
     fetchCustomers()
-    fetchProducts({ active: 'active' })
   }, [])
 
   useEffect(() => {
@@ -83,14 +82,10 @@ export default function QuotationForm({ mode = 'create' }) {
     })
     setItems((data.sd_quotation_items || []).map((it) => ({
       _key: it.id,
-      product_id: it.product_id || '',
       description: it.description || '',
       quantity: it.quantity ?? 1,
       unit_price: it.unit_price ?? 0,
       discount_percent: it.discount_percent ?? 0,
-      price_overridden: !!it.price_overridden,
-      override_reason: it.override_reason || '',
-      _cataloguePrice: it.sd_products?.selling_price ?? it.unit_price ?? 0,
     })))
     setLoading(false)
   }
@@ -100,14 +95,10 @@ export default function QuotationForm({ mode = 'create' }) {
   const addItem = () => {
     setItems((arr) => [...arr, {
       _key: tempKey(),
-      product_id: '',
       description: '',
       quantity: 1,
       unit_price: 0,
       discount_percent: 0,
-      price_overridden: false,
-      override_reason: '',
-      _cataloguePrice: 0,
     }])
   }
 
@@ -117,60 +108,6 @@ export default function QuotationForm({ mode = 'create' }) {
 
   const updateItem = (key, patch) => {
     setItems((arr) => arr.map((it) => (it._key === key ? { ...it, ...patch } : it)))
-  }
-
-  const handleProductChange = (key, productId) => {
-    const product = products.find((p) => p.id === productId)
-    if (product) {
-      updateItem(key, {
-        product_id: productId,
-        description: product.name,
-        unit_price: product.selling_price,
-        price_overridden: false,
-        override_reason: '',
-        _cataloguePrice: product.selling_price,
-      })
-    } else {
-      updateItem(key, {
-        product_id: '',
-        _cataloguePrice: 0,
-      })
-    }
-  }
-
-  const handlePriceChange = (key, value) => {
-    const num = Number(value) || 0
-    setItems((arr) => arr.map((it) => {
-      if (it._key !== key) return it
-      const isOverride = Math.abs(num - it._cataloguePrice) > 0.01 && it._cataloguePrice > 0
-      return {
-        ...it,
-        unit_price: num,
-        price_overridden: isOverride,
-        override_reason: isOverride ? it.override_reason : '',
-      }
-    }))
-  }
-
-  const refreshPrices = () => {
-    if (items.length === 0) { toast('No items to refresh'); return }
-    const overrideCount = items.filter((it) => it.price_overridden).length
-    if (overrideCount > 0 && !window.confirm(`Refresh ${overrideCount} overridden price(s) from current catalogue? Override reasons will be cleared.`)) {
-      return
-    }
-    setItems((arr) => arr.map((it) => {
-      if (!it.product_id) return it
-      const product = products.find((p) => p.id === it.product_id)
-      if (!product) return it
-      return {
-        ...it,
-        unit_price: product.selling_price,
-        price_overridden: false,
-        override_reason: '',
-        _cataloguePrice: product.selling_price,
-      }
-    }))
-    toast.success('Prices refreshed from catalogue')
   }
 
   const computeTotals = () => {
@@ -198,9 +135,6 @@ export default function QuotationForm({ mode = 'create' }) {
       if (!it.description?.trim()) return `Item #${i + 1}: description is required`
       if (!(Number(it.quantity) > 0)) return `Item #${i + 1}: quantity must be greater than 0`
       if ((Number(it.unit_price) || 0) < 0) return `Item #${i + 1}: price cannot be negative`
-      if (it.price_overridden && !it.override_reason?.trim()) {
-        return `Item #${i + 1}: override reason is required`
-      }
     }
     return null
   }
@@ -353,16 +287,10 @@ export default function QuotationForm({ mode = 'create' }) {
             className="neu-raised rounded-2xl p-6">
             <div className="flex items-center justify-between mb-4">
               <h2 className="text-lg font-semibold text-slate-800 dark:text-white">Items</h2>
-              <div className="flex items-center gap-2">
-                <button type="button" onClick={refreshPrices}
-                  className="text-xs px-3 py-1.5 rounded-lg neu-inset text-slate-600 dark:text-slate-400 hover:text-emerald-600 dark:hover:text-emerald-400 flex items-center gap-1.5">
-                  <RefreshCw className="w-3.5 h-3.5" /> Refresh prices
-                </button>
-                <button type="button" onClick={addItem}
-                  className="neu-raised neu-btn px-4 py-2 rounded-xl bg-emerald-600 text-white text-sm hover:bg-emerald-700 transition-colors flex items-center gap-2">
-                  <Plus className="w-4 h-4" /> Add Item
-                </button>
-              </div>
+              <button type="button" onClick={addItem}
+                className="neu-raised neu-btn px-4 py-2 rounded-xl bg-emerald-600 text-white text-sm hover:bg-emerald-700 transition-colors flex items-center gap-2">
+                <Plus className="w-4 h-4" /> Add Item
+              </button>
             </div>
 
             {items.length === 0 ? (
@@ -384,26 +312,16 @@ export default function QuotationForm({ mode = 'create' }) {
                         </button>
                       </div>
                       <div className="grid grid-cols-1 md:grid-cols-12 gap-3">
-                        <div className="md:col-span-5">
-                          <label className="block text-xs text-slate-500 dark:text-slate-400 mb-1">Product</label>
-                          <select value={it.product_id} onChange={(e) => handleProductChange(it._key, e.target.value)}
-                            className="w-full px-3 py-2 neu-raised rounded-lg text-sm text-slate-700 dark:text-slate-300">
-                            <option value="">— Free-form item —</option>
-                            {products.filter((p) => p.is_active).map((p) => (
-                              <option key={p.id} value={p.id}>{p.name}{p.sku ? ` (${p.sku})` : ''}</option>
-                            ))}
-                          </select>
-                        </div>
-                        <div className="md:col-span-7">
+                        <div className="md:col-span-12">
                           <label className="block text-xs text-slate-500 dark:text-slate-400 mb-1">
                             Description <span className="text-red-500">*</span>
                           </label>
                           <input type="text" value={it.description}
                             onChange={(e) => updateItem(it._key, { description: e.target.value })}
                             className="w-full px-3 py-2 neu-raised rounded-lg text-sm text-slate-700 dark:text-slate-300"
-                            placeholder="Item description" />
+                            placeholder="e.g. Dell Latitude 5540 laptop, 16GB RAM" />
                         </div>
-                        <div className="md:col-span-2">
+                        <div className="md:col-span-3">
                           <label className="block text-xs text-slate-500 dark:text-slate-400 mb-1">Qty</label>
                           <input type="number" min="0.001" step="0.001" value={it.quantity}
                             onChange={(e) => updateItem(it._key, { quantity: e.target.value })}
@@ -412,12 +330,9 @@ export default function QuotationForm({ mode = 'create' }) {
                         <div className="md:col-span-3">
                           <label className="block text-xs text-slate-500 dark:text-slate-400 mb-1">
                             Unit Price (ZAR)
-                            {it.price_overridden && (
-                              <span className="ml-1 text-amber-600 dark:text-amber-400">· overridden</span>
-                            )}
                           </label>
                           <input type="number" min="0" step="0.01" value={it.unit_price}
-                            onChange={(e) => handlePriceChange(it._key, e.target.value)}
+                            onChange={(e) => updateItem(it._key, { unit_price: e.target.value })}
                             className="w-full px-3 py-2 neu-raised rounded-lg text-sm text-slate-700 dark:text-slate-300" />
                         </div>
                         <div className="md:col-span-2">
@@ -426,24 +341,13 @@ export default function QuotationForm({ mode = 'create' }) {
                             onChange={(e) => updateItem(it._key, { discount_percent: e.target.value })}
                             className="w-full px-3 py-2 neu-raised rounded-lg text-sm text-slate-700 dark:text-slate-300" />
                         </div>
-                        <div className="md:col-span-5">
+                        <div className="md:col-span-4">
                           <label className="block text-xs text-slate-500 dark:text-slate-400 mb-1">Line Total</label>
                           <div className="px-3 py-2 rounded-lg bg-slate-100 dark:bg-slate-700/50 text-sm font-semibold text-slate-800 dark:text-white">
                             {formatZAR(lineTotal)}
                           </div>
                         </div>
                       </div>
-                      {it.price_overridden && (
-                        <div>
-                          <label className="block text-xs text-amber-600 dark:text-amber-400 mb-1">
-                            Override Reason <span className="text-red-500">*</span>
-                          </label>
-                          <input type="text" value={it.override_reason}
-                            onChange={(e) => updateItem(it._key, { override_reason: e.target.value })}
-                            className="w-full px-3 py-2 neu-raised rounded-lg text-sm text-slate-700 dark:text-slate-300"
-                            placeholder="e.g. Volume discount approved by manager" />
-                        </div>
-                      )}
                     </div>
                   )
                 })}
