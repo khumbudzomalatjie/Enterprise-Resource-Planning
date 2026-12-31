@@ -8,6 +8,7 @@ import { orderApi } from '../api/orderApi'
 import { supplierEnquiryApi } from '../api/supplierEnquiryApi'
 import { supplierOrderApi } from '../api/supplierOrderApi'
 import { partialDeliveryApi } from '../api/partialDeliveryApi'
+import { deliveryApi } from '../api/deliveryApi'
 
 const useSupplyDeliveryStore = create((set) => ({
   // ═════════════════════════════════════════════════════════════
@@ -424,6 +425,91 @@ const useSupplyDeliveryStore = create((set) => ({
     if (error) return { success: false, error: error.message }
     const { data } = await partialDeliveryApi.listApprovals({})
     if (data) set({ partialApprovals: data })
+    return { success: true }
+  },
+
+  // ═════════════════════════════════════════════════════════════
+  // PHASE 8 — DELIVERIES
+  // ═════════════════════════════════════════════════════════════
+  deliveries: [],
+  deliveriesLoading: false,
+  currentDelivery: null,
+  deliveryLoading: false,
+  transportProviders: [],
+  eligibleDeliveryItems: [],
+
+  fetchDeliveries: async (filters = {}) => {
+    set({ deliveriesLoading: true })
+    const { data, error } = await deliveryApi.listDeliveries(filters)
+    if (error) {
+      set({ deliveriesLoading: false })
+      return { success: false, error: error.message }
+    }
+    set({ deliveries: data, deliveriesLoading: false })
+    return { success: true }
+  },
+
+  fetchDelivery: async (id) => {
+    set({ deliveryLoading: true })
+    const { data, error } = await deliveryApi.getDelivery(id)
+    if (error) {
+      set({ deliveryLoading: false })
+      return { success: false, error: error.message }
+    }
+    set({ currentDelivery: data, deliveryLoading: false })
+    return { success: true, data }
+  },
+
+  fetchEligibleDeliveryItems: async (orderId) => {
+    const { data, error } = await deliveryApi.listEligibleItemsForOrder(orderId)
+    if (error) return { success: false, error: error.message }
+    const eligible = (data || []).filter(
+      (it) =>
+        Number(
+          it.quantity_outstanding ??
+            Number(it.quantity_ordered || 0) -
+              Number(it.quantity_delivered || 0) -
+              Number(it.quantity_cancelled || 0)
+        ) > 0
+    )
+    set({ eligibleDeliveryItems: eligible })
+    return { success: true, data: eligible }
+  },
+
+  fetchTransportProviders: async () => {
+    const { data, error } = await deliveryApi.listTransportProviders()
+    if (error) return { success: false, error: error.message }
+    set({ transportProviders: data || [] })
+    return { success: true }
+  },
+
+  createDelivery: async (payload) => {
+    const { data, error } = await deliveryApi.createDelivery(payload)
+    if (error) return { success: false, error: error.message }
+    return { success: true, data }
+  },
+
+  advanceDeliveryStatus: async (deliveryId, newStatus) => {
+    const { error } = await deliveryApi.advanceStatus(deliveryId, newStatus)
+    if (error) return { success: false, error: error.message }
+    const { data: refreshed } = await deliveryApi.getDelivery(deliveryId)
+    if (refreshed) set({ currentDelivery: refreshed })
+    return { success: true }
+  },
+
+  completeDelivery: async (deliveryId, pod) => {
+    const { data, error } = await deliveryApi.completeDelivery(deliveryId, pod)
+    if (error) return { success: false, error: error.message }
+    const { data: refreshed } = await deliveryApi.getDelivery(deliveryId)
+    if (refreshed) set({ currentDelivery: refreshed })
+    return { success: true, data }
+  },
+
+  cancelDelivery: async (deliveryId) => {
+    const { error } = await deliveryApi.cancelDelivery(deliveryId)
+    if (error) return { success: false, error: error.message }
+    const { data: refreshed } = await deliveryApi.getDelivery(deliveryId)
+    if (refreshed) set({ currentDelivery: refreshed })
     return { success: true }
   },
 }))
