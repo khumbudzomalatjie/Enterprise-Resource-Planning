@@ -12,7 +12,7 @@ import OrderPDF from '../components/OrderPDF'
 import toast from 'react-hot-toast'
 import {
   ChevronRight, Sparkles, Sun, Moon, Package, Download,
-  ExternalLink, Ban, AlertTriangle
+  ExternalLink, Ban, AlertTriangle, Receipt
 } from 'lucide-react'
 
 const STATUS_BADGES = {
@@ -33,6 +33,11 @@ export default function OrderDetail() {
   const pdfRef = useRef()
 
   const canManage = [USER_ROLES.SUPER_ADMIN, USER_ROLES.OPERATIONS_MANAGER].includes(profile?.role)
+  const canManageInvoice = [
+    USER_ROLES.SUPER_ADMIN,
+    USER_ROLES.OPERATIONS_MANAGER,
+    USER_ROLES.FINANCE_OFFICER,
+  ].includes(profile?.role)
 
   const [order, setOrder] = useState(null)
   const [loading, setLoading] = useState(true)
@@ -84,6 +89,7 @@ export default function OrderDetail() {
 
   const items = (order.sd_order_items || []).sort((a, b) => a.item_number - b.item_number)
   const canCancel = canManage && !['cancelled', 'closed', 'delivered'].includes(order.status)
+  const canInvoice = canManageInvoice && ['delivered', 'closed'].includes(order.status)
 
   return (
     <div className={`min-h-screen font-['Inter'] transition-colors duration-300 ${isDark ? 'dark' : ''}`}>
@@ -132,6 +138,12 @@ export default function OrderDetail() {
               className="neu-raised neu-btn px-4 py-2 rounded-xl bg-blue-600 text-white hover:bg-blue-700 text-sm flex items-center gap-2">
               <Download className="w-4 h-4" /> Download PDF
             </button>
+            {canInvoice && (
+              <button onClick={() => navigate(`/supply-delivery/invoices/new?orderId=${order.id}`)}
+                className="neu-raised neu-btn px-4 py-2 rounded-xl bg-emerald-600 text-white hover:bg-emerald-700 text-sm flex items-center gap-2">
+                <Receipt className="w-4 h-4" /> Invoice Order
+              </button>
+            )}
             {canCancel && (
               <button onClick={() => setCancelModal(true)}
                 className="neu-raised neu-btn px-4 py-2 rounded-xl bg-red-600 text-white hover:bg-red-700 text-sm flex items-center gap-2">
