@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { motion } from 'framer-motion'
 import {
   Truck, FileText, Package, Send, Receipt,
-  Tag, Building2, ShoppingCart, ChevronRight,
+  Building2, ShoppingCart, ChevronRight,
   Sparkles, Sun, Moon, FileSearch, ClipboardList,
   PackageCheck, BarChart3, History,
 } from 'lucide-react'
@@ -34,7 +34,7 @@ export default function SupplyDashboard() {
     quotations.filter((q) => ['draft', 'pending_approval', 'sent'].includes(q.status)).length
   const activeOrders =
     stats.activeOrders ??
-    orders.filter((o) => !['completed', 'delivered', 'cancelled', 'closed'].includes(o.status)).length
+    orders.filter((o) => !['delivered', 'cancelled', 'closed'].includes(o.status)).length
   const pendingDeliveries = stats.pendingDeliveries ?? 0
   const draftInvoices = stats.draftInvoices ?? 0
 
@@ -46,8 +46,6 @@ export default function SupplyDashboard() {
   ]
 
   const sections = [
-    { title: 'Product Catalogue',  description: 'Manage products, categories, pricing and history',       icon: Package,       path: '/supply-delivery/products' },
-    { title: 'Product Categories', description: 'Group products by category',                              icon: Tag,           path: '/supply-delivery/product-categories' },
     { title: 'Customers',          description: 'Independent customer database, contacts and addresses',   icon: Building2,     path: '/supply-delivery/customers' },
     { title: 'Supplier Directory', description: 'Procurement vendors (read-only) and external suppliers', icon: Truck,         path: '/supply-delivery/suppliers' },
     { title: 'Quotations',         description: 'Create and manage quotations, PDF, accept/reject',       icon: FileText,      path: '/supply-delivery/quotations' },
