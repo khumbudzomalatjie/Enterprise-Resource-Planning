@@ -7,6 +7,7 @@ import { quotationApi } from '../api/quotationApi'
 import { orderApi } from '../api/orderApi'
 import { supplierEnquiryApi } from '../api/supplierEnquiryApi'
 import { supplierOrderApi } from '../api/supplierOrderApi'
+import { partialDeliveryApi } from '../api/partialDeliveryApi'
 
 const useSupplyDeliveryStore = create((set) => ({
   // ═════════════════════════════════════════════════════════════
@@ -296,7 +297,6 @@ const useSupplyDeliveryStore = create((set) => ({
   addSupplierQuote: async (payload) => {
     const { data, error } = await supplierEnquiryApi.addSupplierQuote(payload)
     if (error) return { success: false, error: error.message }
-    // Refresh the enquiry so the new quote appears
     if (payload.enquiry_id) {
       const { data: refreshed } = await supplierEnquiryApi.getEnquiry(payload.enquiry_id)
       if (refreshed) set({ currentEnquiry: refreshed })
@@ -353,7 +353,7 @@ const useSupplyDeliveryStore = create((set) => ({
   createSupplierOrderFromQuote: async (quoteId) => {
     const { data, error } = await supplierOrderApi.createFromQuote(quoteId)
     if (error) return { success: false, error: error.message }
-    return { success: true, data }  // data = new supplier order id
+    return { success: true, data }
   },
 
   advanceSupplierOrderStatus: async (supplierOrderId, newStatus) => {
@@ -361,6 +361,69 @@ const useSupplyDeliveryStore = create((set) => ({
     if (error) return { success: false, error: error.message }
     const { data: refreshed } = await supplierOrderApi.getSupplierOrder(supplierOrderId)
     if (refreshed) set({ currentSupplierOrder: refreshed })
+    return { success: true }
+  },
+
+  updateSupplierOrderItemQuantities: async (itemId, q) => {
+    const { error } = await supplierOrderApi.updateLineQuantities(itemId, q)
+    if (error) return { success: false, error: error.message }
+    return { success: true }
+  },
+
+  // ═════════════════════════════════════════════════════════════
+  // PHASE 7 — FULFILMENT & PARTIAL DELIVERY APPROVALS
+  // ═════════════════════════════════════════════════════════════
+  fulfilment: [],
+  fulfilmentLoading: false,
+
+  fetchFulfilment: async (filters = {}) => {
+    set({ fulfilmentLoading: true })
+    const { data, error } = await partialDeliveryApi.listFulfilment(filters)
+    if (error) {
+      set({ fulfilmentLoading: false })
+      return { success: false, error: error.message }
+    }
+    set({ fulfilment: data, fulfilmentLoading: false })
+    return { success: true }
+  },
+
+  partialApprovals: [],
+  partialApprovalsLoading: false,
+
+  fetchPartialApprovals: async (filters = {}) => {
+    set({ partialApprovalsLoading: true })
+    const { data, error } = await partialDeliveryApi.listApprovals(filters)
+    if (error) {
+      set({ partialApprovalsLoading: false })
+      return { success: false, error: error.message }
+    }
+    set({ partialApprovals: data, partialApprovalsLoading: false })
+    return { success: true }
+  },
+
+  requestPartialApproval: async (payload) => {
+    const { data, error } = await partialDeliveryApi.requestApproval(payload)
+    if (error) return { success: false, error: error.message }
+    const { data: refreshed } = await partialDeliveryApi.listFulfilment({})
+    if (refreshed) set({ fulfilment: refreshed })
+    return { success: true, data }
+  },
+
+  respondPartialApproval: async (id, decision, notes) => {
+    const { error } = await partialDeliveryApi.respondApproval(id, decision, notes)
+    if (error) return { success: false, error: error.message }
+    const { data } = await partialDeliveryApi.listApprovals({})
+    if (data) set({ partialApprovals: data })
+    const { data: fulfilled } = await partialDeliveryApi.listFulfilment({})
+    if (fulfilled) set({ fulfilment: fulfilled })
+    return { success: true }
+  },
+
+  withdrawPartialApproval: async (id) => {
+    const { error } = await partialDeliveryApi.withdrawApproval(id)
+    if (error) return { success: false, error: error.message }
+    const { data } = await partialDeliveryApi.listApprovals({})
+    if (data) set({ partialApprovals: data })
     return { success: true }
   },
 }))
