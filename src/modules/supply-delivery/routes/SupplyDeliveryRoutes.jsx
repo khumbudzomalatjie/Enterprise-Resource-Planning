@@ -22,6 +22,9 @@ import AddSupplierQuote from '../pages/AddSupplierQuote'
 import SupplierOrders from '../pages/SupplierOrders'
 import SupplierOrderDetail from '../pages/SupplierOrderDetail'
 import Fulfilment from '../pages/Fulfilment'
+import Deliveries from '../pages/Deliveries'
+import CreateDelivery from '../pages/CreateDelivery'
+import DeliveryDetail from '../pages/DeliveryDetail'
 
 export default function SupplyDeliveryRoutes() {
   return (
@@ -57,19 +60,24 @@ export default function SupplyDeliveryRoutes() {
       <Route path="orders" element={<OrdersList />} />
       <Route path="orders/:id" element={<OrderDetail />} />
 
-      {/* Supplier Enquiries */}
+      {/* Supplier Enquiries (Phase 6) */}
       <Route path="enquiries" element={<SupplierEnquiries />} />
       <Route path="enquiries/new" element={<CreateSupplierEnquiry />} />
       <Route path="enquiries/:id" element={<EnquiryDetail />} />
       <Route path="enquiries/:id/quotes/new" element={<AddSupplierQuote />} />
 
-      {/* Supplier Orders */}
+      {/* Supplier Orders (Phase 6) */}
       <Route path="supplier-orders" element={<SupplierOrders />} />
       <Route path="supplier-orders/:id" element={<SupplierOrderDetail />} />
 
       {/* Fulfilment & Partial Approvals (Phase 7) */}
       <Route path="fulfilment" element={<Fulfilment initialTab="overview" />} />
       <Route path="partial-approvals" element={<Fulfilment initialTab="approvals" />} />
+
+      {/* Deliveries (Phase 8) */}
+      <Route path="deliveries" element={<Deliveries />} />
+      <Route path="deliveries/new" element={<CreateDelivery />} />
+      <Route path="deliveries/:id" element={<DeliveryDetail />} />
 
       <Route path="*" element={<Navigate to="/supply-delivery" replace />} />
     </Routes>
