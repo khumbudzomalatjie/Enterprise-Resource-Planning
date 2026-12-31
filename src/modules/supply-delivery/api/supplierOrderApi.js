@@ -42,4 +42,15 @@ export const supplierOrderApi = {
     })
     return { error }
   },
+
+  updateLineQuantities: async (itemId, q) => {
+    const { error } = await supabase.rpc('sd_update_supplier_order_item_quantities', {
+      p_item_id:   itemId,
+      p_confirmed: q.quantity_confirmed ?? null,
+      p_collected: q.quantity_collected ?? null,
+      p_delivered: q.quantity_delivered ?? 0,
+      p_cancelled: q.quantity_cancelled ?? 0,
+    })
+    return { error }
+  },
 }
