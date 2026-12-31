@@ -4,7 +4,7 @@ import { motion } from 'framer-motion'
 import { ChevronRight, CheckCircle2, Plus, Trash2, ShoppingCart } from 'lucide-react'
 import toast from 'react-hot-toast'
 import Navbar from '../../../components/Navbar'
-import { useThemeStore } from '../../../store/themeStore'
+import useThemeStore from '../../../store/themeStore'
 import useSupplyDeliveryStore from '../store/supplyDeliveryStore'
 
 const zar = (n) => 'R ' + Number(n || 0).toLocaleString('en-ZA', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
