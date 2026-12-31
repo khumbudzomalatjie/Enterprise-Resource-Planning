@@ -55,6 +55,7 @@ export default function SupplyDashboard() {
     { title: 'Supplier Orders',    description: 'Purchase orders placed with vendors and external suppliers', icon: ClipboardList, path: '/supply-delivery/supplier-orders' },
     { title: 'Fulfilment',         description: 'Line-by-line fulfilment and partial-delivery approvals', icon: PackageCheck,  path: '/supply-delivery/fulfilment' },
     { title: 'Deliveries',         description: 'Schedule, dispatch and complete with POD',               icon: Send,          path: '/supply-delivery/deliveries' },
+    { title: 'Invoices',           description: 'Generate invoices, record payments, track balances',     icon: Receipt,       path: '/supply-delivery/invoices' },
   ]
 
   return (
