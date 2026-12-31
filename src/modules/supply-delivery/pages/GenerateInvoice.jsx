@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { useEffect, useRef, useState } from 'react'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { motion } from 'framer-motion'
 import { ChevronRight, Receipt } from 'lucide-react'
 import toast from 'react-hot-toast'
@@ -11,21 +11,26 @@ const zar = (n) => 'R ' + Number(n || 0).toLocaleString('en-ZA', { minimumFracti
 
 export default function GenerateInvoice() {
   const navigate = useNavigate()
+  const [searchParams] = useSearchParams()
+  const orderIdFromUrl = searchParams.get('orderId')
+
   const { isDark } = useThemeStore()
   const { orders, ordersLoading, fetchOrders, checkInvoiceEligibility, generateInvoice } = useSupplyDeliveryStore()
-  const [selected, setSelected] = useState('')
+
+  const [selected, setSelected] = useState(orderIdFromUrl || '')
   const [checking, setChecking] = useState(false)
-  const [eligibility, setEligibility] = useState(null)  // { orderId, eligible, reason }
+  const [eligibility, setEligibility] = useState(null)
   const [dueDays, setDueDays] = useState('30')
   const [generating, setGenerating] = useState(false)
 
-  useEffect(() => { fetchOrders() }, [])
+  // Guard so we only auto-check the URL order once
+  const autoCheckedRef = useRef(false)
 
-  const eligibleOrders = (orders || []).filter((o) =>
-    ['delivered', 'closed', 'partially_delivered'].includes(o.status)
-  )
+  useEffect(() => {
+    fetchOrders()
+  }, [])
 
-  const check = async (orderId) => {
+  const runCheck = async (orderId) => {
     setSelected(orderId)
     setEligibility(null)
     if (!orderId) return
@@ -35,6 +40,17 @@ export default function GenerateInvoice() {
     if (res.success) setEligibility(res.data)
     else toast.error(res.error || 'Check failed')
   }
+
+  // Auto-check when arriving with ?orderId=...
+  useEffect(() => {
+    if (!orderIdFromUrl || autoCheckedRef.current) return
+    autoCheckedRef.current = true
+    runCheck(orderIdFromUrl)
+  }, [orderIdFromUrl])
+
+  const eligibleOrders = (orders || []).filter((o) =>
+    ['delivered', 'closed'].includes(o.status)
+  )
 
   const handleGenerate = async () => {
     if (!selected || !eligibility?.eligible) return
@@ -69,7 +85,7 @@ export default function GenerateInvoice() {
               <label className="block text-sm font-medium mb-1">Order</label>
               <select
                 value={selected}
-                onChange={(e) => check(e.target.value)}
+                onChange={(e) => runCheck(e.target.value)}
                 className="neu-inset w-full px-3 py-2 rounded-lg bg-transparent"
                 disabled={ordersLoading}
               >
