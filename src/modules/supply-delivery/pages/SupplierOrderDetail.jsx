@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { motion } from 'framer-motion'
-import { ChevronRight, ArrowRight } from 'lucide-react'
+import { ChevronRight, ArrowRight, Save } from 'lucide-react'
 import toast from 'react-hot-toast'
 import Navbar from '../../../components/Navbar'
-import { useThemeStore } from '../../../store/themeStore'
+import useThemeStore from '../../../store/themeStore'
 import useSupplyDeliveryStore from '../store/supplyDeliveryStore'
 
 const NEXT_STATUSES = {
@@ -21,12 +21,64 @@ const NEXT_STATUSES = {
 
 const zar = (n) => 'R ' + Number(n || 0).toLocaleString('en-ZA', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 
+function LineRow({ item, onSave, busy }) {
+  const [confirmed, setConfirmed] = useState(item.quantity_confirmed ?? '')
+  const [collected, setCollected] = useState(item.quantity_collected ?? '')
+  const [delivered, setDelivered] = useState(item.quantity_delivered ?? '')
+  const [cancelled, setCancelled] = useState(item.quantity_cancelled ?? '')
+
+  const save = () => onSave(item.id, {
+    quantity_confirmed: confirmed === '' ? null : Number(confirmed),
+    quantity_collected: collected === '' ? null : Number(collected),
+    quantity_delivered: Number(delivered || 0),
+    quantity_cancelled: Number(cancelled || 0),
+  })
+
+  return (
+    <tr className="border-t dark:border-gray-700 align-top">
+      <td className="px-3 py-2">{item.description}</td>
+      <td className="px-3 py-2">{item.quantity_ordered}</td>
+      <td className="px-3 py-2">
+        <input type="number" min="0" step="0.001" value={confirmed}
+          onChange={(e) => setConfirmed(e.target.value)}
+          className="neu-inset w-20 px-2 py-1 rounded bg-transparent" />
+      </td>
+      <td className="px-3 py-2">
+        <input type="number" min="0" step="0.001" value={collected}
+          onChange={(e) => setCollected(e.target.value)}
+          className="neu-inset w-20 px-2 py-1 rounded bg-transparent" />
+      </td>
+      <td className="px-3 py-2">
+        <input type="number" min="0" step="0.001" value={delivered}
+          onChange={(e) => setDelivered(e.target.value)}
+          className="neu-inset w-20 px-2 py-1 rounded bg-transparent" />
+      </td>
+      <td className="px-3 py-2">
+        <input type="number" min="0" step="0.001" value={cancelled}
+          onChange={(e) => setCancelled(e.target.value)}
+          className="neu-inset w-20 px-2 py-1 rounded bg-transparent" />
+      </td>
+      <td className="px-3 py-2 font-mono">{zar(item.unit_cost)}</td>
+      <td className="px-3 py-2 font-mono">{zar(item.line_total)}</td>
+      <td className="px-3 py-2">
+        <button
+          onClick={save} disabled={busy}
+          className="text-xs px-2 py-1 rounded bg-[#0D5F89] text-white flex items-center gap-1 disabled:opacity-50"
+        >
+          <Save className="w-3 h-3" /> Save
+        </button>
+      </td>
+    </tr>
+  )
+}
+
 export default function SupplierOrderDetail() {
   const { id } = useParams()
   const { isDark } = useThemeStore()
   const {
     currentSupplierOrder, supplierOrderLoading,
     fetchSupplierOrder, advanceSupplierOrderStatus,
+    updateSupplierOrderItemQuantities,
   } = useSupplyDeliveryStore()
   const [busy, setBusy] = useState(false)
 
@@ -54,10 +106,23 @@ export default function SupplierOrderDetail() {
     else toast.success(`Status: ${s}`)
   }
 
+  const handleSaveLine = async (itemId, q) => {
+    if (busy) return
+    setBusy(true)
+    const res = await updateSupplierOrderItemQuantities(itemId, q)
+    if (res.success) {
+      toast.success('Line updated')
+      await fetchSupplierOrder(id)
+    } else {
+      toast.error(res.error || 'Failed to update line')
+    }
+    setBusy(false)
+  }
+
   return (
     <div className={isDark ? 'dark' : ''}>
       <Navbar />
-      <div className="max-w-5xl mx-auto px-4 py-8">
+      <div className="max-w-7xl mx-auto px-4 py-8">
         <motion.div initial={{ opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }}>
           <div className="flex items-center gap-2 text-sm text-gray-500 mb-2">
             <Link to="/supply-delivery" className="hover:underline">Supply &amp; Delivery</Link>
@@ -108,27 +173,25 @@ export default function SupplierOrderDetail() {
             )}
           </div>
 
-          <div className="neu-raised rounded-xl overflow-hidden">
-            <div className="px-4 py-3 border-b dark:border-gray-700 font-semibold">Items</div>
+          <div className="neu-raised rounded-xl overflow-x-auto">
+            <div className="px-4 py-3 border-b dark:border-gray-700 font-semibold">Items — fulfilment quantities</div>
             <table className="w-full text-sm">
               <thead className="bg-gray-50 dark:bg-gray-800 text-left">
                 <tr>
                   <th className="px-3 py-2">Description</th>
-                  <th className="px-3 py-2">Qty ordered</th>
-                  <th className="px-3 py-2">Qty delivered</th>
+                  <th className="px-3 py-2">Ordered</th>
+                  <th className="px-3 py-2">Confirmed</th>
+                  <th className="px-3 py-2">Collected</th>
+                  <th className="px-3 py-2">Delivered</th>
+                  <th className="px-3 py-2">Cancelled</th>
                   <th className="px-3 py-2">Unit cost</th>
                   <th className="px-3 py-2">Line total</th>
+                  <th className="px-3 py-2"></th>
                 </tr>
               </thead>
               <tbody>
                 {(so.sd_supplier_order_items || []).map((it) => (
-                  <tr key={it.id} className="border-t dark:border-gray-700">
-                    <td className="px-3 py-2">{it.description}</td>
-                    <td className="px-3 py-2">{it.quantity_ordered}</td>
-                    <td className="px-3 py-2">{it.quantity_delivered}</td>
-                    <td className="px-3 py-2 font-mono">{zar(it.unit_cost)}</td>
-                    <td className="px-3 py-2 font-mono">{zar(it.line_total)}</td>
-                  </tr>
+                  <LineRow key={it.id} item={it} onSave={handleSaveLine} busy={busy} />
                 ))}
               </tbody>
             </table>
