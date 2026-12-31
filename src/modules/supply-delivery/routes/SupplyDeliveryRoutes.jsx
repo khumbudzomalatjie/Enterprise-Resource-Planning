@@ -15,6 +15,13 @@ import QuotationForm from '../pages/QuotationForm'
 import QuotationDetail from '../pages/QuotationDetail'
 import OrdersList from '../pages/OrdersList'
 import OrderDetail from '../pages/OrderDetail'
+import SupplierEnquiries from '../pages/SupplierEnquiries'
+import CreateSupplierEnquiry from '../pages/CreateSupplierEnquiry'
+import EnquiryDetail from '../pages/EnquiryDetail'
+import AddSupplierQuote from '../pages/AddSupplierQuote'
+import SupplierOrders from '../pages/SupplierOrders'
+import SupplierOrderDetail from '../pages/SupplierOrderDetail'
+import Fulfilment from '../pages/Fulfilment'
 
 export default function SupplyDeliveryRoutes() {
   return (
@@ -49,6 +56,20 @@ export default function SupplyDeliveryRoutes() {
       {/* Orders */}
       <Route path="orders" element={<OrdersList />} />
       <Route path="orders/:id" element={<OrderDetail />} />
+
+      {/* Supplier Enquiries */}
+      <Route path="enquiries" element={<SupplierEnquiries />} />
+      <Route path="enquiries/new" element={<CreateSupplierEnquiry />} />
+      <Route path="enquiries/:id" element={<EnquiryDetail />} />
+      <Route path="enquiries/:id/quotes/new" element={<AddSupplierQuote />} />
+
+      {/* Supplier Orders */}
+      <Route path="supplier-orders" element={<SupplierOrders />} />
+      <Route path="supplier-orders/:id" element={<SupplierOrderDetail />} />
+
+      {/* Fulfilment & Partial Approvals (Phase 7) */}
+      <Route path="fulfilment" element={<Fulfilment initialTab="overview" />} />
+      <Route path="partial-approvals" element={<Fulfilment initialTab="approvals" />} />
 
       <Route path="*" element={<Navigate to="/supply-delivery" replace />} />
     </Routes>
