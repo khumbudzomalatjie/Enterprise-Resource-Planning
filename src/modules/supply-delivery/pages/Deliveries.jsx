@@ -1,108 +1,193 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { motion } from 'framer-motion'
-import { ChevronRight, Truck, Plus } from 'lucide-react'
 import Navbar from '../../../components/Navbar'
 import useThemeStore from '../../../store/themeStore'
 import useSupplyDeliveryStore from '../store/supplyDeliveryStore'
+import {
+  Search, ChevronRight, Sparkles, Sun, Moon, Truck, Plus, Eye
+} from 'lucide-react'
 
-const STATUS_COLORS = {
-  scheduled:            'bg-gray-100 text-gray-700',
-  collection_pending:   'bg-amber-100 text-amber-700',
-  collected:            'bg-blue-100 text-blue-700',
-  in_transit:           'bg-indigo-100 text-indigo-700',
-  partially_delivered:  'bg-purple-100 text-purple-700',
-  delivered:            'bg-emerald-100 text-emerald-700',
-  failed:               'bg-red-100 text-red-700',
-  cancelled:            'bg-red-100 text-red-700',
+const formatDate = (d) =>
+  d ? new Date(d).toLocaleDateString('en-ZA', { year: 'numeric', month: 'short', day: 'numeric' }) : '—'
+
+const statusBadgeClass = (status) => {
+  const map = {
+    scheduled: 'bg-slate-100 text-slate-700 dark:bg-slate-700 dark:text-slate-300',
+    collection_pending: 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400',
+    collected: 'bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400',
+    in_transit: 'bg-indigo-100 text-indigo-700 dark:bg-indigo-900/30 dark:text-indigo-400',
+    partially_delivered: 'bg-purple-100 text-purple-700 dark:bg-purple-900/30 dark:text-purple-400',
+    delivered: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400',
+    failed: 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400',
+    cancelled: 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400',
+  }
+  return map[status] || map.scheduled
 }
 
 export default function Deliveries() {
   const navigate = useNavigate()
-  const { isDark } = useThemeStore()
+  const { isDark, toggleTheme } = useThemeStore()
   const { deliveries, deliveriesLoading, fetchDeliveries } = useSupplyDeliveryStore()
-  const [statusFilter, setStatusFilter] = useState('')
+  const [search, setSearch] = useState('')
+  const [statusFilter, setStatusFilter] = useState('all')
 
   useEffect(() => {
-    fetchDeliveries(statusFilter ? { status: statusFilter } : {})
+    const filters = {}
+    if (statusFilter !== 'all') filters.status = statusFilter
+    fetchDeliveries(filters)
   }, [statusFilter])
 
-  return (
-    <div className={isDark ? 'dark' : ''}>
-      <Navbar />
-      <div className="max-w-7xl mx-auto px-4 py-8">
-        <motion.div initial={{ opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }}>
-          <div className="flex items-center gap-2 text-sm text-gray-500 mb-2">
-            <Link to="/supply-delivery" className="hover:underline">Supply &amp; Delivery</Link>
-            <ChevronRight className="w-4 h-4" />
-            <span>Deliveries</span>
-          </div>
+  const filtered = deliveries.filter((d) => {
+    if (!search) return true
+    const s = search.toLowerCase()
+    return (
+      (d.delivery_number || '').toLowerCase().includes(s) ||
+      (d.sd_orders?.order_number || '').toLowerCase().includes(s)
+    )
+  })
 
-          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6">
-            <h1 className="text-2xl font-bold">Deliveries</h1>
-            <div className="flex gap-2">
-              <select
-                value={statusFilter}
-                onChange={(e) => setStatusFilter(e.target.value)}
-                className="neu-inset px-3 py-2 rounded-lg bg-transparent text-sm"
-              >
-                <option value="">All statuses</option>
-                {Object.keys(STATUS_COLORS).map((s) => <option key={s} value={s}>{s}</option>)}
-              </select>
+  return (
+    <div className={`min-h-screen font-['Inter'] transition-colors duration-300 ${isDark ? 'dark' : ''}`}>
+      <Navbar />
+
+      <div className="fixed top-20 right-4 z-30 flex items-center gap-4">
+        <div className="neu-inset px-5 py-2 rounded-full flex items-center gap-2">
+          <Sparkles className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+          <span className="text-sm font-semibold tracking-wide text-emerald-800 dark:text-emerald-200 hidden sm:inline">SD</span>
+        </div>
+        <button onClick={toggleTheme}
+          className="neu-raised neu-btn w-12 h-12 rounded-2xl flex items-center justify-center hover:scale-110 transition-transform">
+          {isDark ? <Sun className="w-6 h-6 text-amber-400" /> : <Moon className="w-6 h-6 text-slate-600" />}
+        </button>
+      </div>
+
+      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-8 pb-16">
+        <div className="flex items-center gap-2 mb-6 text-sm">
+          <Link to="/supply-delivery" className="text-slate-500 hover:text-emerald-600 dark:text-slate-400">Supply &amp; Delivery</Link>
+          <ChevronRight className="w-4 h-4 text-slate-400" />
+          <span className="text-slate-800 dark:text-white font-medium">Deliveries</span>
+        </div>
+
+        <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }}
+          className="flex flex-col sm:flex-row items-start sm:items-center justify-between mb-6 gap-4">
+          <div>
+            <h1 className="text-3xl font-bold text-slate-800 dark:text-white flex items-center gap-3">
+              <Truck className="w-8 h-8 text-emerald-600" />
+              Deliveries
+            </h1>
+            <p className="text-slate-500 dark:text-slate-400 mt-1">
+              {deliveries.length} deliveries · schedule, dispatch and complete with POD
+            </p>
+          </div>
+          <button
+            onClick={() => navigate('/supply-delivery/deliveries/new')}
+            className="neu-raised neu-btn px-6 py-3 rounded-2xl bg-emerald-600 text-white hover:bg-emerald-700 transition-colors flex items-center gap-2"
+          >
+            <Plus className="w-5 h-5" /><span>New Delivery</span>
+          </button>
+        </motion.div>
+
+        <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.1 }}
+          className="neu-raised rounded-2xl p-4 mb-6">
+          <div className="flex flex-col sm:flex-row gap-4">
+            <div className="flex-1 relative">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-slate-400" />
+              <input
+                type="text"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Search by delivery # or order #..."
+                className="w-full pl-10 pr-4 py-3 neu-inset rounded-xl text-slate-700 dark:text-slate-300 placeholder-slate-400"
+              />
+            </div>
+            <select
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value)}
+              className="px-4 py-3 neu-inset rounded-xl text-slate-700 dark:text-slate-300"
+            >
+              <option value="all">All Status</option>
+              <option value="scheduled">Scheduled</option>
+              <option value="collection_pending">Collection Pending</option>
+              <option value="collected">Collected</option>
+              <option value="in_transit">In Transit</option>
+              <option value="partially_delivered">Partially Delivered</option>
+              <option value="delivered">Delivered</option>
+              <option value="failed">Failed</option>
+              <option value="cancelled">Cancelled</option>
+            </select>
+          </div>
+        </motion.div>
+
+        {deliveriesLoading ? (
+          <div className="text-center py-12">
+            <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-emerald-600 mx-auto mb-4"></div>
+            <p className="text-slate-500 dark:text-slate-400">Loading deliveries...</p>
+          </div>
+        ) : filtered.length === 0 ? (
+          <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }}
+            className="text-center py-16 neu-raised rounded-3xl">
+            <Truck className="w-20 h-20 text-slate-300 dark:text-slate-600 mx-auto mb-4" />
+            <p className="text-slate-500 dark:text-slate-400 text-lg mb-2">No deliveries found</p>
+            <p className="text-slate-400 dark:text-slate-500 text-sm">
+              {search || statusFilter !== 'all'
+                ? 'Try adjusting your search or filters'
+                : 'Schedule a delivery from an order with outstanding items'}
+            </p>
+            {!search && statusFilter === 'all' && (
               <button
                 onClick={() => navigate('/supply-delivery/deliveries/new')}
-                className="neu-raised px-4 py-2 rounded-lg flex items-center gap-2 bg-[#0D5F89] text-white"
-              >
-                <Plus className="w-4 h-4" /> New Delivery
+                className="neu-raised neu-btn px-6 py-3 rounded-2xl bg-emerald-600 text-white hover:bg-emerald-700 transition-colors inline-flex items-center gap-2 mt-6">
+                <Plus className="w-5 h-5" /><span>Schedule First Delivery</span>
               </button>
-            </div>
-          </div>
-
-          {deliveriesLoading ? (
-            <div className="text-center py-12 text-gray-500">Loading…</div>
-          ) : deliveries.length === 0 ? (
-            <div className="neu-inset rounded-xl p-12 text-center text-gray-500">
-              <Truck className="w-10 h-10 mx-auto mb-3 opacity-50" />
-              No deliveries yet. Create one from an order with outstanding items.
-            </div>
-          ) : (
-            <div className="neu-raised rounded-xl overflow-hidden">
-              <table className="w-full text-sm">
-                <thead className="bg-gray-50 dark:bg-gray-800 text-left">
+            )}
+          </motion.div>
+        ) : (
+          <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }}
+            className="neu-raised rounded-2xl overflow-hidden">
+            <div className="overflow-x-auto">
+              <table className="w-full">
+                <thead className="bg-slate-100 dark:bg-slate-700/50">
                   <tr>
-                    <th className="px-4 py-3">Delivery #</th>
-                    <th className="px-4 py-3">Order #</th>
-                    <th className="px-4 py-3">Method</th>
-                    <th className="px-4 py-3">Status</th>
-                    <th className="px-4 py-3">Expected</th>
-                    <th className="px-4 py-3">Actual</th>
+                    <th className="text-left px-4 py-3 text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-300">Delivery #</th>
+                    <th className="text-left px-4 py-3 text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-300">Order #</th>
+                    <th className="text-left px-4 py-3 text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-300">Method</th>
+                    <th className="text-left px-4 py-3 text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-300">Expected</th>
+                    <th className="text-left px-4 py-3 text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-300">Actual</th>
+                    <th className="text-center px-4 py-3 text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-300">Status</th>
+                    <th className="text-right px-4 py-3"></th>
                   </tr>
                 </thead>
-                <tbody>
-                  {deliveries.map((d) => (
-                    <tr
-                      key={d.id}
-                      onClick={() => navigate(`/supply-delivery/deliveries/${d.id}`)}
-                      className="border-t dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-800 cursor-pointer"
-                    >
-                      <td className="px-4 py-3 font-mono">{d.delivery_number}</td>
-                      <td className="px-4 py-3 font-mono">{d.sd_orders?.order_number || '—'}</td>
-                      <td className="px-4 py-3 text-xs capitalize">{d.method?.replace(/_/g, ' ')}</td>
-                      <td className="px-4 py-3">
-                        <span className={`px-2 py-0.5 rounded-full text-xs ${STATUS_COLORS[d.status] || ''}`}>
+                <tbody className="divide-y divide-slate-200 dark:divide-slate-700">
+                  {filtered.map((d) => (
+                    <tr key={d.id}
+                      className="hover:bg-slate-50 dark:hover:bg-slate-700/30 cursor-pointer transition-colors"
+                      onClick={() => navigate(`/supply-delivery/deliveries/${d.id}`)}>
+                      <td className="px-4 py-3 text-sm font-mono text-slate-700 dark:text-slate-300">{d.delivery_number}</td>
+                      <td className="px-4 py-3 text-sm font-mono text-slate-600 dark:text-slate-400">{d.sd_orders?.order_number || '—'}</td>
+                      <td className="px-4 py-3 text-xs text-slate-600 dark:text-slate-400 capitalize">{d.method?.replace(/_/g, ' ')}</td>
+                      <td className="px-4 py-3 text-sm text-slate-600 dark:text-slate-400 whitespace-nowrap">{formatDate(d.expected_delivery_date)}</td>
+                      <td className="px-4 py-3 text-sm text-slate-600 dark:text-slate-400 whitespace-nowrap">{formatDate(d.actual_delivery_date)}</td>
+                      <td className="px-4 py-3 text-center">
+                        <span className={`px-2 py-1 rounded-full text-xs font-medium ${statusBadgeClass(d.status)}`}>
                           {d.status?.replace(/_/g, ' ')}
                         </span>
                       </td>
-                      <td className="px-4 py-3">{d.expected_delivery_date || '—'}</td>
-                      <td className="px-4 py-3">{d.actual_delivery_date || '—'}</td>
+                      <td className="px-4 py-3 text-right">
+                        <button
+                          onClick={(e) => { e.stopPropagation(); navigate(`/supply-delivery/deliveries/${d.id}`) }}
+                          className="p-2 rounded-lg hover:bg-emerald-100 dark:hover:bg-emerald-900/30 text-slate-400 hover:text-emerald-600 transition-colors">
+                          <Eye className="w-4 h-4" />
+                        </button>
+                      </td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
-          )}
-        </motion.div>
-      </div>
+          </motion.div>
+        )}
+      </main>
     </div>
   )
 }
