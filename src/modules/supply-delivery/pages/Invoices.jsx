@@ -1,151 +1,223 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { motion } from 'framer-motion'
-import { ChevronRight, Receipt, Search } from 'lucide-react'
 import Navbar from '../../../components/Navbar'
 import useThemeStore from '../../../store/themeStore'
 import useSupplyDeliveryStore from '../store/supplyDeliveryStore'
+import {
+  Search, ChevronRight, Sparkles, Sun, Moon, Receipt, Plus, Eye
+} from 'lucide-react'
 
-const STATUS_COLORS = {
-  draft:          'bg-gray-100 text-gray-700',
-  issued:         'bg-blue-100 text-blue-700',
-  partially_paid: 'bg-amber-100 text-amber-700',
-  paid:           'bg-emerald-100 text-emerald-700',
-  overdue:        'bg-red-100 text-red-700',
-  cancelled:      'bg-red-100 text-red-600',
+const formatZAR = (amount) =>
+  new Intl.NumberFormat('en-ZA', {
+    style: 'currency', currency: 'ZAR',
+    minimumFractionDigits: 2, maximumFractionDigits: 2,
+  }).format(amount || 0)
+
+const formatDate = (d) =>
+  d ? new Date(d).toLocaleDateString('en-ZA', { year: 'numeric', month: 'short', day: 'numeric' }) : '—'
+
+const statusBadgeClass = (status, isOverdue) => {
+  if (isOverdue) return 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400'
+  const map = {
+    draft: 'bg-slate-100 text-slate-700 dark:bg-slate-700 dark:text-slate-300',
+    issued: 'bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400',
+    partially_paid: 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400',
+    paid: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400',
+    overdue: 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400',
+    cancelled: 'bg-red-100 text-red-600 dark:bg-red-900/30 dark:text-red-400',
+  }
+  return map[status] || map.draft
 }
 
-const zar = (n) => 'R ' + Number(n || 0).toLocaleString('en-ZA', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
-
 const TABS = [
-  { key: '',               label: 'All' },
-  { key: 'draft',          label: 'Draft' },
-  { key: 'issued',         label: 'Issued' },
+  { key: 'all', label: 'All' },
+  { key: 'draft', label: 'Draft' },
+  { key: 'issued', label: 'Issued' },
   { key: 'partially_paid', label: 'Partially Paid' },
-  { key: 'paid',           label: 'Paid' },
-  { key: 'overdue',        label: 'Overdue' },
-  { key: 'cancelled',      label: 'Cancelled' },
+  { key: 'paid', label: 'Paid' },
+  { key: 'overdue', label: 'Overdue' },
+  { key: 'cancelled', label: 'Cancelled' },
 ]
 
 export default function Invoices() {
   const navigate = useNavigate()
-  const { isDark } = useThemeStore()
+  const { isDark, toggleTheme } = useThemeStore()
   const { invoices, invoicesLoading, fetchInvoices } = useSupplyDeliveryStore()
-  const [tab, setTab] = useState('')
+  const [tab, setTab] = useState('all')
   const [search, setSearch] = useState('')
 
   useEffect(() => {
-    // For the overdue tab, fetch all non-cancelled and filter client-side
-    fetchInvoices(tab && tab !== 'overdue' ? { status: tab } : {})
+    const filters = {}
+    if (tab !== 'all' && tab !== 'overdue') filters.status = tab
+    fetchInvoices(filters)
   }, [tab])
 
   const filtered = invoices
     .filter((inv) => {
       if (tab === 'overdue') return inv.is_overdue
-      if (!tab) return true
+      if (tab === 'all') return true
       return inv.status === tab
     })
-    .filter((inv) =>
-      !search ||
-      (inv.invoice_number || '').toLowerCase().includes(search.toLowerCase()) ||
-      (inv.sd_customers?.company_name || '').toLowerCase().includes(search.toLowerCase()) ||
-      (inv.sd_orders?.order_number || '').toLowerCase().includes(search.toLowerCase())
-    )
+    .filter((inv) => {
+      if (!search) return true
+      const s = search.toLowerCase()
+      return (
+        (inv.invoice_number || '').toLowerCase().includes(s) ||
+        (inv.sd_customers?.company_name || '').toLowerCase().includes(s) ||
+        (inv.sd_orders?.order_number || '').toLowerCase().includes(s)
+      )
+    })
 
   return (
-    <div className={isDark ? 'dark' : ''}>
+    <div className={`min-h-screen font-['Inter'] transition-colors duration-300 ${isDark ? 'dark' : ''}`}>
       <Navbar />
-      <div className="max-w-7xl mx-auto px-4 py-8">
-        <motion.div initial={{ opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }}>
-          <div className="flex items-center gap-2 text-sm text-gray-500 mb-2">
-            <Link to="/supply-delivery" className="hover:underline">Supply &amp; Delivery</Link>
-            <ChevronRight className="w-4 h-4" />
-            <span>Invoices</span>
-          </div>
 
-          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6">
-            <h1 className="text-2xl font-bold">Invoices</h1>
-            <Link
-              to="/supply-delivery/invoices/new"
-              className="neu-raised px-4 py-2 rounded-lg flex items-center gap-2 bg-[#0D5F89] text-white self-start"
-            >
-              + Generate from Order
-            </Link>
-          </div>
+      <div className="fixed top-20 right-4 z-30 flex items-center gap-4">
+        <div className="neu-inset px-5 py-2 rounded-full flex items-center gap-2">
+          <Sparkles className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+          <span className="text-sm font-semibold tracking-wide text-emerald-800 dark:text-emerald-200 hidden sm:inline">SD</span>
+        </div>
+        <button onClick={toggleTheme}
+          className="neu-raised neu-btn w-12 h-12 rounded-2xl flex items-center justify-center hover:scale-110 transition-transform">
+          {isDark ? <Sun className="w-6 h-6 text-amber-400" /> : <Moon className="w-6 h-6 text-slate-600" />}
+        </button>
+      </div>
 
-          <div className="flex flex-wrap gap-1 mb-4">
-            {TABS.map((t) => (
+      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-8 pb-16">
+        <div className="flex items-center gap-2 mb-6 text-sm">
+          <Link to="/supply-delivery" className="text-slate-500 hover:text-emerald-600 dark:text-slate-400">Supply &amp; Delivery</Link>
+          <ChevronRight className="w-4 h-4 text-slate-400" />
+          <span className="text-slate-800 dark:text-white font-medium">Invoices</span>
+        </div>
+
+        <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }}
+          className="flex flex-col sm:flex-row items-start sm:items-center justify-between mb-6 gap-4">
+          <div>
+            <h1 className="text-3xl font-bold text-slate-800 dark:text-white flex items-center gap-3">
+              <Receipt className="w-8 h-8 text-emerald-600" />
+              Invoices
+            </h1>
+            <p className="text-slate-500 dark:text-slate-400 mt-1">
+              {invoices.length} invoices · generate, issue, track payments
+            </p>
+          </div>
+          <Link
+            to="/supply-delivery/invoices/new"
+            className="neu-raised neu-btn px-6 py-3 rounded-2xl bg-emerald-600 text-white hover:bg-emerald-700 transition-colors flex items-center gap-2"
+          >
+            <Plus className="w-5 h-5" /><span>Generate from Order</span>
+          </Link>
+        </motion.div>
+
+        {/* Tabs */}
+        <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.05 }}
+          className="flex flex-wrap gap-2 mb-4">
+          {TABS.map((t) => {
+            const active = tab === t.key
+            return (
               <button
                 key={t.key}
                 onClick={() => setTab(t.key)}
-                className={`px-3 py-1.5 rounded-lg text-xs font-medium ${
-                  tab === t.key ? 'bg-[#0D5F89] text-white' : 'neu-raised'
+                className={`neu-raised neu-btn px-4 py-2 rounded-xl text-sm font-semibold transition-colors ${
+                  active
+                    ? 'bg-emerald-600 text-white hover:bg-emerald-700'
+                    : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700/50'
                 }`}
               >
                 {t.label}
               </button>
-            ))}
-          </div>
+            )
+          })}
+        </motion.div>
 
-          <div className="relative mb-4">
-            <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
+        {/* Search */}
+        <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.1 }}
+          className="neu-raised rounded-2xl p-4 mb-6">
+          <div className="relative">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-slate-400" />
             <input
+              type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search invoice #, customer, order #"
-              className="neu-inset w-full pl-9 pr-3 py-2 rounded-lg bg-transparent"
+              placeholder="Search by invoice #, customer, or order #..."
+              className="w-full pl-10 pr-4 py-3 neu-inset rounded-xl text-slate-700 dark:text-slate-300 placeholder-slate-400"
             />
           </div>
+        </motion.div>
 
-          {invoicesLoading ? (
-            <div className="text-center py-12 text-gray-500">Loading…</div>
-          ) : filtered.length === 0 ? (
-            <div className="neu-inset rounded-xl p-12 text-center text-gray-500">
-              <Receipt className="w-10 h-10 mx-auto mb-3 opacity-50" />
-              No invoices match. Generate one from a delivered or closed order.
-            </div>
-          ) : (
-            <div className="neu-raised rounded-xl overflow-hidden">
-              <table className="w-full text-sm">
-                <thead className="bg-gray-50 dark:bg-gray-800 text-left">
+        {invoicesLoading ? (
+          <div className="text-center py-12">
+            <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-emerald-600 mx-auto mb-4"></div>
+            <p className="text-slate-500 dark:text-slate-400">Loading invoices...</p>
+          </div>
+        ) : filtered.length === 0 ? (
+          <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }}
+            className="text-center py-16 neu-raised rounded-3xl">
+            <Receipt className="w-20 h-20 text-slate-300 dark:text-slate-600 mx-auto mb-4" />
+            <p className="text-slate-500 dark:text-slate-400 text-lg mb-2">No invoices match</p>
+            <p className="text-slate-400 dark:text-slate-500 text-sm">
+              {search || tab !== 'all'
+                ? 'Try adjusting your search or filters'
+                : 'Generate an invoice from a delivered or closed order'}
+            </p>
+            {!search && tab === 'all' && (
+              <Link to="/supply-delivery/invoices/new"
+                className="neu-raised neu-btn px-6 py-3 rounded-2xl bg-emerald-600 text-white hover:bg-emerald-700 transition-colors inline-flex items-center gap-2 mt-6">
+                <Plus className="w-5 h-5" /><span>Generate First Invoice</span>
+              </Link>
+            )}
+          </motion.div>
+        ) : (
+          <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }}
+            className="neu-raised rounded-2xl overflow-hidden">
+            <div className="overflow-x-auto">
+              <table className="w-full">
+                <thead className="bg-slate-100 dark:bg-slate-700/50">
                   <tr>
-                    <th className="px-4 py-3">Invoice #</th>
-                    <th className="px-4 py-3">Customer</th>
-                    <th className="px-4 py-3">Order #</th>
-                    <th className="px-4 py-3">Status</th>
-                    <th className="px-4 py-3 text-right">Total</th>
-                    <th className="px-4 py-3 text-right">Paid</th>
-                    <th className="px-4 py-3 text-right">Balance</th>
-                    <th className="px-4 py-3">Due</th>
+                    <th className="text-left px-4 py-3 text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-300">Invoice #</th>
+                    <th className="text-left px-4 py-3 text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-300">Customer</th>
+                    <th className="text-left px-4 py-3 text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-300">Order #</th>
+                    <th className="text-left px-4 py-3 text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-300">Due</th>
+                    <th className="text-right px-4 py-3 text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-300">Total</th>
+                    <th className="text-right px-4 py-3 text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-300">Paid</th>
+                    <th className="text-right px-4 py-3 text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-300">Balance</th>
+                    <th className="text-center px-4 py-3 text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-300">Status</th>
+                    <th className="text-right px-4 py-3"></th>
                   </tr>
                 </thead>
-                <tbody>
+                <tbody className="divide-y divide-slate-200 dark:divide-slate-700">
                   {filtered.map((inv) => (
-                    <tr
-                      key={inv.id}
-                      onClick={() => navigate(`/supply-delivery/invoices/${inv.id}`)}
-                      className="border-t dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-800 cursor-pointer"
-                    >
-                      <td className="px-4 py-3 font-mono">{inv.invoice_number}</td>
-                      <td className="px-4 py-3">{inv.sd_customers?.company_name || '—'}</td>
-                      <td className="px-4 py-3 font-mono">{inv.sd_orders?.order_number || '—'}</td>
-                      <td className="px-4 py-3">
-                        <span className={`px-2 py-0.5 rounded-full text-xs ${inv.is_overdue ? STATUS_COLORS.overdue : (STATUS_COLORS[inv.status] || '')}`}>
+                    <tr key={inv.id}
+                      className="hover:bg-slate-50 dark:hover:bg-slate-700/30 cursor-pointer transition-colors"
+                      onClick={() => navigate(`/supply-delivery/invoices/${inv.id}`)}>
+                      <td className="px-4 py-3 text-sm font-mono text-slate-700 dark:text-slate-300">{inv.invoice_number}</td>
+                      <td className="px-4 py-3 text-sm text-slate-800 dark:text-white">{inv.sd_customers?.company_name || '—'}</td>
+                      <td className="px-4 py-3 text-sm font-mono text-slate-600 dark:text-slate-400">{inv.sd_orders?.order_number || '—'}</td>
+                      <td className="px-4 py-3 text-sm text-slate-600 dark:text-slate-400 whitespace-nowrap">{formatDate(inv.due_date)}</td>
+                      <td className="px-4 py-3 text-sm text-right font-mono text-slate-700 dark:text-slate-300">{formatZAR(inv.total_amount)}</td>
+                      <td className="px-4 py-3 text-sm text-right font-mono text-slate-600 dark:text-slate-400">{formatZAR(inv.amount_paid)}</td>
+                      <td className="px-4 py-3 text-sm text-right font-mono font-semibold text-slate-800 dark:text-white">{formatZAR(inv.balance)}</td>
+                      <td className="px-4 py-3 text-center">
+                        <span className={`px-2 py-1 rounded-full text-xs font-medium ${statusBadgeClass(inv.status, inv.is_overdue)}`}>
                           {inv.is_overdue ? 'overdue' : inv.status?.replace(/_/g, ' ')}
                         </span>
                       </td>
-                      <td className="px-4 py-3 text-right font-mono">{zar(inv.total_amount)}</td>
-                      <td className="px-4 py-3 text-right font-mono">{zar(inv.amount_paid)}</td>
-                      <td className="px-4 py-3 text-right font-mono font-semibold">{zar(inv.balance)}</td>
-                      <td className="px-4 py-3">{inv.due_date || '—'}</td>
+                      <td className="px-4 py-3 text-right">
+                        <button
+                          onClick={(e) => { e.stopPropagation(); navigate(`/supply-delivery/invoices/${inv.id}`) }}
+                          className="p-2 rounded-lg hover:bg-emerald-100 dark:hover:bg-emerald-900/30 text-slate-400 hover:text-emerald-600 transition-colors">
+                          <Eye className="w-4 h-4" />
+                        </button>
+                      </td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
-          )}
-        </motion.div>
-      </div>
+          </motion.div>
+        )}
+      </main>
     </div>
   )
 }
