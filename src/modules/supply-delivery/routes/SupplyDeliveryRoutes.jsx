@@ -25,6 +25,9 @@ import Fulfilment from '../pages/Fulfilment'
 import Deliveries from '../pages/Deliveries'
 import CreateDelivery from '../pages/CreateDelivery'
 import DeliveryDetail from '../pages/DeliveryDetail'
+import Invoices from '../pages/Invoices'
+import InvoiceDetail from '../pages/InvoiceDetail'
+import GenerateInvoice from '../pages/GenerateInvoice'
 
 export default function SupplyDeliveryRoutes() {
   return (
@@ -78,6 +81,11 @@ export default function SupplyDeliveryRoutes() {
       <Route path="deliveries" element={<Deliveries />} />
       <Route path="deliveries/new" element={<CreateDelivery />} />
       <Route path="deliveries/:id" element={<DeliveryDetail />} />
+
+      {/* Invoices (Phase 9) */}
+      <Route path="invoices" element={<Invoices />} />
+      <Route path="invoices/new" element={<GenerateInvoice />} />
+      <Route path="invoices/:id" element={<InvoiceDetail />} />
 
       <Route path="*" element={<Navigate to="/supply-delivery" replace />} />
     </Routes>
