@@ -4,7 +4,7 @@ import { motion } from 'framer-motion'
 import { ChevronRight, Save } from 'lucide-react'
 import toast from 'react-hot-toast'
 import Navbar from '../../../components/Navbar'
-import { useThemeStore } from '../../../store/themeStore'
+import useThemeStore from '../../../store/themeStore'
 import useSupplyDeliveryStore from '../store/supplyDeliveryStore'
 
 export default function CreateSupplierEnquiry() {
@@ -16,7 +16,6 @@ export default function CreateSupplierEnquiry() {
   const [saving, setSaving] = useState(false)
 
   useEffect(() => {
-    // Only orders eligible for sourcing
     fetchOrders()
   }, [])
 
