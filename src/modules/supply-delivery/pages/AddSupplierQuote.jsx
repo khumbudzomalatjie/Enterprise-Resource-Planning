@@ -1,16 +1,24 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { motion } from 'framer-motion'
-import { ChevronRight, Save } from 'lucide-react'
-import toast from 'react-hot-toast'
 import Navbar from '../../../components/Navbar'
 import useThemeStore from '../../../store/themeStore'
 import useSupplyDeliveryStore from '../store/supplyDeliveryStore'
+import toast from 'react-hot-toast'
+import {
+  ChevronRight, Sparkles, Sun, Moon, FileSearch, Save
+} from 'lucide-react'
+
+const formatZAR = (amount) =>
+  new Intl.NumberFormat('en-ZA', {
+    style: 'currency', currency: 'ZAR',
+    minimumFractionDigits: 2, maximumFractionDigits: 2,
+  }).format(amount || 0)
 
 export default function AddSupplierQuote() {
   const { id: enquiryId } = useParams()
   const navigate = useNavigate()
-  const { isDark } = useThemeStore()
+  const { isDark, toggleTheme } = useThemeStore()
   const {
     currentEnquiry, enquiryLoading, fetchEnquiry,
     suppliers, fetchSuppliers, procurementVendors, fetchProcurementVendors,
@@ -109,9 +117,12 @@ export default function AddSupplierQuote() {
 
   if (enquiryLoading || !currentEnquiry) {
     return (
-      <div className={isDark ? 'dark' : ''}>
+      <div className={`min-h-screen font-['Inter'] transition-colors duration-300 ${isDark ? 'dark' : ''}`}>
         <Navbar />
-        <div className="text-center py-12 text-gray-500">Loading…</div>
+        <div className="text-center py-20">
+          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-emerald-600 mx-auto mb-4"></div>
+          <p className="text-slate-500 dark:text-slate-400">Loading enquiry...</p>
+        </div>
       </div>
     )
   }
@@ -119,176 +130,230 @@ export default function AddSupplierQuote() {
   const supplierOptions = supplierType === 'external_supplier' ? suppliers : procurementVendors
 
   return (
-    <div className={isDark ? 'dark' : ''}>
+    <div className={`min-h-screen font-['Inter'] transition-colors duration-300 ${isDark ? 'dark' : ''}`}>
       <Navbar />
-      <div className="max-w-5xl mx-auto px-4 py-8">
-        <motion.div initial={{ opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }}>
-          <div className="flex items-center gap-2 text-sm text-gray-500 mb-2">
-            <Link to="/supply-delivery" className="hover:underline">Supply &amp; Delivery</Link>
-            <ChevronRight className="w-4 h-4" />
-            <Link to="/supply-delivery/enquiries" className="hover:underline">Enquiries</Link>
-            <ChevronRight className="w-4 h-4" />
-            <Link to={`/supply-delivery/enquiries/${enquiryId}`} className="hover:underline">{currentEnquiry.enquiry_number}</Link>
-            <ChevronRight className="w-4 h-4" />
-            <span>Add Quote</span>
-          </div>
 
-          <h1 className="text-2xl font-bold mb-6">Add Supplier Quote</h1>
+      <div className="fixed top-20 right-4 z-30 flex items-center gap-4">
+        <div className="neu-inset px-5 py-2 rounded-full flex items-center gap-2">
+          <Sparkles className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+          <span className="text-sm font-semibold tracking-wide text-emerald-800 dark:text-emerald-200 hidden sm:inline">SD</span>
+        </div>
+        <button onClick={toggleTheme}
+          className="neu-raised neu-btn w-12 h-12 rounded-2xl flex items-center justify-center hover:scale-110 transition-transform">
+          {isDark ? <Sun className="w-6 h-6 text-amber-400" /> : <Moon className="w-6 h-6 text-slate-600" />}
+        </button>
+      </div>
 
-          <form onSubmit={handleSubmit} className="space-y-6">
-            <div className="neu-raised rounded-xl p-6 space-y-4">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-sm font-medium mb-1">Supplier type</label>
-                  <select
-                    value={supplierType}
-                    onChange={(e) => { setSupplierType(e.target.value); setSupplierId('') }}
-                    className="neu-inset w-full px-3 py-2 rounded-lg bg-transparent"
-                  >
-                    <option value="external_supplier">External supplier</option>
-                    <option value="procurement_vendor">Procurement vendor (read-only)</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-sm font-medium mb-1">Supplier</label>
-                  <select
-                    value={supplierId}
-                    onChange={(e) => setSupplierId(e.target.value)}
-                    className="neu-inset w-full px-3 py-2 rounded-lg bg-transparent"
-                  >
-                    <option value="">— select —</option>
-                    {supplierOptions.map((s) => (
-                      <option key={s.id} value={s.id}>
-                        {s.company_name}{s.vendor_code ? ` (${s.vendor_code})` : ''}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-sm font-medium mb-1">Quote reference</label>
-                  <input
-                    value={quoteRef}
-                    onChange={(e) => setQuoteRef(e.target.value)}
-                    className="neu-inset w-full px-3 py-2 rounded-lg bg-transparent"
-                  />
-                </div>
-                <div>
-                  <label className="block text-sm font-medium mb-1">Valid until</label>
-                  <input
-                    type="date"
-                    value={validUntil}
-                    onChange={(e) => setValidUntil(e.target.value)}
-                    className="neu-inset w-full px-3 py-2 rounded-lg bg-transparent"
-                  />
-                </div>
-                <div>
-                  <label className="block text-sm font-medium mb-1">Lead time (days)</label>
-                  <input
-                    type="number" min="0" value={leadTime}
-                    onChange={(e) => setLeadTime(e.target.value)}
-                    className="neu-inset w-full px-3 py-2 rounded-lg bg-transparent"
-                  />
-                </div>
-                <div>
-                  <label className="block text-sm font-medium mb-1">Availability</label>
-                  <input
-                    value={availability}
-                    onChange={(e) => setAvailability(e.target.value)}
-                    placeholder="e.g. in stock, 7-day lead"
-                    className="neu-inset w-full px-3 py-2 rounded-lg bg-transparent"
-                  />
-                </div>
-                <div>
-                  <label className="block text-sm font-medium mb-1">Delivery cost (ZAR)</label>
-                  <input
-                    type="number" min="0" step="0.01" value={deliveryCost}
-                    onChange={(e) => setDeliveryCost(e.target.value)}
-                    className="neu-inset w-full px-3 py-2 rounded-lg bg-transparent"
-                  />
-                </div>
+      <main className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 pt-8 pb-16">
+        <div className="flex items-center gap-2 mb-6 text-sm">
+          <Link to="/supply-delivery" className="text-slate-500 hover:text-emerald-600 dark:text-slate-400">Supply &amp; Delivery</Link>
+          <ChevronRight className="w-4 h-4 text-slate-400" />
+          <Link to="/supply-delivery/enquiries" className="text-slate-500 hover:text-emerald-600 dark:text-slate-400">Enquiries</Link>
+          <ChevronRight className="w-4 h-4 text-slate-400" />
+          <Link to={`/supply-delivery/enquiries/${enquiryId}`}
+            className="text-slate-500 hover:text-emerald-600 dark:text-slate-400 font-mono">
+            {currentEnquiry.enquiry_number}
+          </Link>
+          <ChevronRight className="w-4 h-4 text-slate-400" />
+          <span className="text-slate-800 dark:text-white font-medium">Add Quote</span>
+        </div>
+
+        <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} className="mb-6">
+          <h1 className="text-3xl font-bold text-slate-800 dark:text-white flex items-center gap-3">
+            <FileSearch className="w-8 h-8 text-emerald-600" />
+            Add Supplier Quote
+          </h1>
+          <p className="text-slate-500 dark:text-slate-400 mt-1">
+            Record a quote from a supplier for enquiry {currentEnquiry.enquiry_number}
+          </p>
+        </motion.div>
+
+        <form onSubmit={handleSubmit} className="space-y-6">
+          {/* Supplier + metadata card */}
+          <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.05 }}
+            className="neu-raised rounded-2xl p-6 space-y-4">
+            <h2 className="text-sm font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-300 mb-2">
+              Supplier Details
+            </h2>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-2">
+                  Supplier Type
+                </label>
+                <select
+                  value={supplierType}
+                  onChange={(e) => { setSupplierType(e.target.value); setSupplierId('') }}
+                  className="w-full px-4 py-3 neu-inset rounded-xl text-slate-700 dark:text-slate-300"
+                >
+                  <option value="external_supplier">External Supplier</option>
+                  <option value="procurement_vendor">Procurement Vendor (read-only)</option>
+                </select>
               </div>
               <div>
-                <label className="block text-sm font-medium mb-1">Notes</label>
-                <textarea
-                  value={notes}
-                  onChange={(e) => setNotes(e.target.value)}
-                  rows={2}
-                  className="neu-inset w-full px-3 py-2 rounded-lg bg-transparent"
+                <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-2">
+                  Supplier
+                </label>
+                <select
+                  value={supplierId}
+                  onChange={(e) => setSupplierId(e.target.value)}
+                  className="w-full px-4 py-3 neu-inset rounded-xl text-slate-700 dark:text-slate-300"
+                >
+                  <option value="">— select —</option>
+                  {supplierOptions.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.company_name}{s.vendor_code ? ` (${s.vendor_code})` : ''}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-2">
+                  Quote Reference
+                </label>
+                <input
+                  value={quoteRef}
+                  onChange={(e) => setQuoteRef(e.target.value)}
+                  className="w-full px-4 py-3 neu-inset rounded-xl text-slate-700 dark:text-slate-300 placeholder-slate-400"
+                  placeholder="e.g. SUP-2026-001"
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-2">
+                  Valid Until
+                </label>
+                <input
+                  type="date"
+                  value={validUntil}
+                  onChange={(e) => setValidUntil(e.target.value)}
+                  className="w-full px-4 py-3 neu-inset rounded-xl text-slate-700 dark:text-slate-300"
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-2">
+                  Lead Time (days)
+                </label>
+                <input
+                  type="number" min="0" value={leadTime}
+                  onChange={(e) => setLeadTime(e.target.value)}
+                  className="w-full px-4 py-3 neu-inset rounded-xl text-slate-700 dark:text-slate-300 placeholder-slate-400"
+                  placeholder="e.g. 7"
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-2">
+                  Availability
+                </label>
+                <input
+                  value={availability}
+                  onChange={(e) => setAvailability(e.target.value)}
+                  placeholder="e.g. in stock, 7-day lead"
+                  className="w-full px-4 py-3 neu-inset rounded-xl text-slate-700 dark:text-slate-300 placeholder-slate-400"
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-2">
+                  Delivery Cost (ZAR)
+                </label>
+                <input
+                  type="number" min="0" step="0.01" value={deliveryCost}
+                  onChange={(e) => setDeliveryCost(e.target.value)}
+                  className="w-full px-4 py-3 neu-inset rounded-xl text-slate-700 dark:text-slate-300"
                 />
               </div>
             </div>
+            <div>
+              <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-2">
+                Notes
+              </label>
+              <textarea
+                value={notes}
+                onChange={(e) => setNotes(e.target.value)}
+                rows={2}
+                className="w-full px-4 py-3 neu-inset rounded-xl text-slate-700 dark:text-slate-300 placeholder-slate-400"
+                placeholder="Optional notes..."
+              />
+            </div>
+          </motion.div>
 
-            <div className="neu-raised rounded-xl overflow-hidden">
-              <div className="px-4 py-3 border-b dark:border-gray-700 font-semibold">Line items</div>
-              <table className="w-full text-sm">
-                <thead className="bg-gray-50 dark:bg-gray-800 text-left">
+          {/* Line items card */}
+          <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.1 }}
+            className="neu-raised rounded-2xl overflow-hidden">
+            <div className="px-6 py-4 border-b border-slate-200 dark:border-slate-700">
+              <h2 className="text-sm font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-300">
+                Line Items
+              </h2>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full">
+                <thead className="bg-slate-100 dark:bg-slate-700/50">
                   <tr>
-                    <th className="px-3 py-2">Description</th>
-                    <th className="px-3 py-2 w-24">Qty</th>
-                    <th className="px-3 py-2 w-32">Unit cost</th>
-                    <th className="px-3 py-2 w-32">Line total</th>
-                    <th className="px-3 py-2 w-24">Avail.</th>
+                    <th className="text-left px-4 py-3 text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-300">Description</th>
+                    <th className="text-left px-4 py-3 text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-300 w-28">Qty</th>
+                    <th className="text-left px-4 py-3 text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-300 w-36">Unit Cost</th>
+                    <th className="text-right px-4 py-3 text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-300 w-36">Line Total</th>
+                    <th className="text-left px-4 py-3 text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-300 w-28">Avail.</th>
                   </tr>
                 </thead>
-                <tbody>
+                <tbody className="divide-y divide-slate-200 dark:divide-slate-700">
                   {items.map((it, idx) => (
-                    <tr key={it.order_item_id} className="border-t dark:border-gray-700">
-                      <td className="px-3 py-2">{it.description}</td>
-                      <td className="px-3 py-2">
+                    <tr key={it.order_item_id} className="hover:bg-slate-50 dark:hover:bg-slate-700/30 transition-colors">
+                      <td className="px-4 py-3 text-sm text-slate-800 dark:text-white">{it.description}</td>
+                      <td className="px-4 py-3">
                         <input
                           type="number" min="0" step="0.001" value={it.quantity}
                           onChange={(e) => updateItem(idx, 'quantity', e.target.value)}
-                          className="neu-inset w-full px-2 py-1 rounded bg-transparent"
+                          className="w-full px-2 py-1.5 neu-inset rounded-lg text-sm text-slate-700 dark:text-slate-300"
                         />
                       </td>
-                      <td className="px-3 py-2">
+                      <td className="px-4 py-3">
                         <input
                           type="number" min="0" step="0.01" value={it.unit_cost}
                           onChange={(e) => updateItem(idx, 'unit_cost', e.target.value)}
-                          className="neu-inset w-full px-2 py-1 rounded bg-transparent"
+                          className="w-full px-2 py-1.5 neu-inset rounded-lg text-sm text-slate-700 dark:text-slate-300"
                         />
                       </td>
-                      <td className="px-3 py-2 font-mono">
-                        R {Number(it.line_total || 0).toLocaleString('en-ZA', { minimumFractionDigits: 2 })}
+                      <td className="px-4 py-3 text-sm text-right font-mono font-semibold text-slate-800 dark:text-white">
+                        {formatZAR(it.line_total)}
                       </td>
-                      <td className="px-3 py-2">
+                      <td className="px-4 py-3">
                         <input
                           type="number" min="0" step="0.001" value={it.available_quantity}
                           onChange={(e) => updateItem(idx, 'available_quantity', e.target.value)}
-                          className="neu-inset w-full px-2 py-1 rounded bg-transparent"
+                          className="w-full px-2 py-1.5 neu-inset rounded-lg text-sm text-slate-700 dark:text-slate-300"
                         />
                       </td>
                     </tr>
                   ))}
                 </tbody>
               </table>
-              <div className="px-4 py-3 border-t dark:border-gray-700 flex justify-end gap-4 text-sm">
-                <span className="text-gray-500">Total cost</span>
-                <span className="font-semibold">
-                  R {totalCost.toLocaleString('en-ZA', { minimumFractionDigits: 2 })}
-                </span>
-              </div>
             </div>
+            <div className="px-6 py-4 border-t border-slate-200 dark:border-slate-700 flex justify-end gap-4 items-center">
+              <span className="text-sm text-slate-500 dark:text-slate-400">Total Cost</span>
+              <span className="text-lg font-bold text-emerald-600 dark:text-emerald-400">
+                {formatZAR(totalCost)}
+              </span>
+            </div>
+          </motion.div>
 
-            <div className="flex gap-2">
-              <button
-                type="submit"
-                disabled={saving}
-                className="neu-raised px-5 py-2 rounded-lg bg-[#0D5F89] text-white flex items-center gap-2 disabled:opacity-50"
-              >
-                <Save className="w-4 h-4" /> {saving ? 'Saving…' : 'Save Quote'}
-              </button>
-              <button
-                type="button"
-                onClick={() => navigate(`/supply-delivery/enquiries/${enquiryId}`)}
-                className="neu-raised px-5 py-2 rounded-lg"
-              >
-                Cancel
-              </button>
-            </div>
-          </form>
-        </motion.div>
-      </div>
+          <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.15 }}
+            className="flex flex-col sm:flex-row gap-3">
+            <button
+              type="submit"
+              disabled={saving}
+              className="neu-raised neu-btn px-6 py-3 rounded-2xl bg-emerald-600 text-white hover:bg-emerald-700 transition-colors flex items-center justify-center gap-2 disabled:opacity-50 font-semibold"
+            >
+              <Save className="w-5 h-5" /> {saving ? 'Saving...' : 'Save Quote'}
+            </button>
+            <button
+              type="button"
+              onClick={() => navigate(`/supply-delivery/enquiries/${enquiryId}`)}
+              className="neu-raised neu-btn px-6 py-3 rounded-2xl bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-300 dark:hover:bg-slate-600 font-semibold"
+            >
+              Cancel
+            </button>
+          </motion.div>
+        </form>
+      </main>
     </div>
   )
 }
