@@ -1,5 +1,7 @@
 import { create } from 'zustand'
 import { supplyDeliveryApi } from '../api/supplyDeliveryApi'
+import { dashboardApi } from '../api/dashboardApi'
+import { reportApi } from '../api/reportApi'
 import { productApi } from '../api/productApi'
 import { customerApi } from '../api/customerApi'
 import { supplierApi } from '../api/supplierApi'
@@ -22,7 +24,7 @@ const useSupplyDeliveryStore = create((set) => ({
   fetchDashboardStats: async () => {
     set({ loading: true, error: null })
     try {
-      const { data, error } = await supplyDeliveryApi.getDashboardStats()
+      const { data, error } = await dashboardApi.getStats()
       if (error) throw error
       set({ dashboardStats: data, loading: false })
     } catch (error) {
@@ -617,6 +619,64 @@ const useSupplyDeliveryStore = create((set) => ({
   closeOrder: async (orderId, reason) => {
     const { error } = await invoiceApi.closeOrder(orderId, reason)
     if (error) return { success: false, error: error.message }
+    return { success: true }
+  },
+
+  // ═════════════════════════════════════════════════════════════
+  // PHASE 10 — REPORTS
+  // ═════════════════════════════════════════════════════════════
+  agingReport: [],
+  agingLoading: false,
+  profitabilityReport: [],
+  profitabilityLoading: false,
+  supplierSpendReport: [],
+  supplierSpendLoading: false,
+  deliveryPerformanceReport: [],
+  deliveryPerformanceLoading: false,
+
+  fetchAgingReport: async () => {
+    set({ agingLoading: true })
+    const { data, error } = await reportApi.getAging()
+    if (error) { set({ agingLoading: false }); return { success: false, error: error.message } }
+    set({ agingReport: data || [], agingLoading: false })
+    return { success: true }
+  },
+
+  fetchProfitabilityReport: async (from, to) => {
+    set({ profitabilityLoading: true })
+    const { data, error } = await reportApi.getProfitability(from, to)
+    if (error) { set({ profitabilityLoading: false }); return { success: false, error: error.message } }
+    set({ profitabilityReport: data || [], profitabilityLoading: false })
+    return { success: true }
+  },
+
+  fetchSupplierSpendReport: async (from, to) => {
+    set({ supplierSpendLoading: true })
+    const { data, error } = await reportApi.getSupplierSpend(from, to)
+    if (error) { set({ supplierSpendLoading: false }); return { success: false, error: error.message } }
+    set({ supplierSpendReport: data || [], supplierSpendLoading: false })
+    return { success: true }
+  },
+
+  fetchDeliveryPerformanceReport: async (from, to) => {
+    set({ deliveryPerformanceLoading: true })
+    const { data, error } = await reportApi.getDeliveryPerformance(from, to)
+    if (error) { set({ deliveryPerformanceLoading: false }); return { success: false, error: error.message } }
+    set({ deliveryPerformanceReport: data || [], deliveryPerformanceLoading: false })
+    return { success: true }
+  },
+
+  // ═════════════════════════════════════════════════════════════
+  // PHASE 10 — AUDIT LOG
+  // ═════════════════════════════════════════════════════════════
+  auditLog: [],
+  auditLogLoading: false,
+
+  fetchAuditLog: async (filters = {}) => {
+    set({ auditLogLoading: true })
+    const { data, error } = await reportApi.getAuditLog(filters)
+    if (error) { set({ auditLogLoading: false }); return { success: false, error: error.message } }
+    set({ auditLog: data || [], auditLogLoading: false })
     return { success: true }
   },
 }))
