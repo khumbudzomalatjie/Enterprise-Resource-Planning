@@ -9,6 +9,7 @@ import { supplierEnquiryApi } from '../api/supplierEnquiryApi'
 import { supplierOrderApi } from '../api/supplierOrderApi'
 import { partialDeliveryApi } from '../api/partialDeliveryApi'
 import { deliveryApi } from '../api/deliveryApi'
+import { invoiceApi } from '../api/invoiceApi'
 
 const useSupplyDeliveryStore = create((set) => ({
   // ═════════════════════════════════════════════════════════════
@@ -510,6 +511,112 @@ const useSupplyDeliveryStore = create((set) => ({
     if (error) return { success: false, error: error.message }
     const { data: refreshed } = await deliveryApi.getDelivery(deliveryId)
     if (refreshed) set({ currentDelivery: refreshed })
+    return { success: true }
+  },
+
+  // ═════════════════════════════════════════════════════════════
+  // PHASE 9 — INVOICES & PAYMENTS
+  // ═════════════════════════════════════════════════════════════
+  invoices: [],
+  invoicesLoading: false,
+  currentInvoice: null,
+  invoiceLoading: false,
+  invoiceEligibility: null,
+
+  fetchInvoices: async (filters = {}) => {
+    set({ invoicesLoading: true })
+    const { data, error } = await invoiceApi.listInvoices(filters)
+    if (error) {
+      set({ invoicesLoading: false })
+      return { success: false, error: error.message }
+    }
+    const today = new Date().toISOString().slice(0, 10)
+    const enriched = (data || []).map((inv) => ({
+      ...inv,
+      is_overdue:
+        ['issued', 'partially_paid'].includes(inv.status) &&
+        inv.due_date && inv.due_date < today &&
+        Number(inv.amount_paid || 0) < Number(inv.total_amount || 0),
+      balance: Number(inv.total_amount || 0) - Number(inv.amount_paid || 0),
+    }))
+    set({ invoices: enriched, invoicesLoading: false })
+    return { success: true }
+  },
+
+  fetchInvoice: async (id) => {
+    set({ invoiceLoading: true })
+    const { data, error } = await invoiceApi.getInvoice(id)
+    if (error) {
+      set({ invoiceLoading: false })
+      return { success: false, error: error.message }
+    }
+    const today = new Date().toISOString().slice(0, 10)
+    const enriched = {
+      ...data,
+      is_overdue:
+        ['issued', 'partially_paid'].includes(data.status) &&
+        data.due_date && data.due_date < today &&
+        Number(data.amount_paid || 0) < Number(data.total_amount || 0),
+      balance: Number(data.total_amount || 0) - Number(data.amount_paid || 0),
+    }
+    set({ currentInvoice: enriched, invoiceLoading: false })
+    return { success: true, data: enriched }
+  },
+
+  checkInvoiceEligibility: async (orderId) => {
+    const { data, error } = await invoiceApi.checkEligibility(orderId)
+    if (error) return { success: false, error: error.message }
+    const row = Array.isArray(data) ? data[0] : data
+    const payload = {
+      orderId,
+      eligible: row?.eligible ?? false,
+      reason: row?.reason ?? '',
+    }
+    set({ invoiceEligibility: payload })
+    return { success: true, data: payload }
+  },
+
+  generateInvoice: async (orderId, dueDays = 30) => {
+    const { data, error } = await invoiceApi.generateInvoice(orderId, dueDays)
+    if (error) return { success: false, error: error.message }
+    return { success: true, data }
+  },
+
+  issueInvoice: async (invoiceId) => {
+    const { error } = await invoiceApi.issueInvoice(invoiceId)
+    if (error) return { success: false, error: error.message }
+    const { data: refreshed } = await invoiceApi.getInvoice(invoiceId)
+    if (refreshed) set({ currentInvoice: refreshed })
+    return { success: true }
+  },
+
+  recordPayment: async (invoiceId, payload) => {
+    const { data, error } = await invoiceApi.recordPayment(invoiceId, payload)
+    if (error) return { success: false, error: error.message }
+    const { data: refreshed } = await invoiceApi.getInvoice(invoiceId)
+    if (refreshed) set({ currentInvoice: refreshed })
+    return { success: true, data }
+  },
+
+  deletePayment: async (paymentId, invoiceId) => {
+    const { error } = await invoiceApi.deletePayment(paymentId)
+    if (error) return { success: false, error: error.message }
+    const { data: refreshed } = await invoiceApi.getInvoice(invoiceId)
+    if (refreshed) set({ currentInvoice: refreshed })
+    return { success: true }
+  },
+
+  cancelInvoice: async (invoiceId, reason) => {
+    const { error } = await invoiceApi.cancelInvoice(invoiceId, reason)
+    if (error) return { success: false, error: error.message }
+    const { data: refreshed } = await invoiceApi.getInvoice(invoiceId)
+    if (refreshed) set({ currentInvoice: refreshed })
+    return { success: true }
+  },
+
+  closeOrder: async (orderId, reason) => {
+    const { error } = await invoiceApi.closeOrder(orderId, reason)
+    if (error) return { success: false, error: error.message }
     return { success: true }
   },
 }))
