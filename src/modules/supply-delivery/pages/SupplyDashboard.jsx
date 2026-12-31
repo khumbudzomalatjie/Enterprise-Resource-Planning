@@ -62,71 +62,81 @@ export default function SupplyDashboard() {
   ]
 
   return (
-    <div className={isDark ? 'dark' : ''}>
+    <div className={`min-h-screen font-['Inter'] transition-colors duration-300 ${isDark ? 'dark' : ''}`}>
       <Navbar />
-      <div className="max-w-7xl mx-auto px-4 py-8">
-        <motion.div initial={{ opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }}>
-          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6">
-            <div className="flex items-center gap-3">
-              <Truck className="w-8 h-8 text-emerald-400" />
-              <div>
-                <h1 className="text-2xl font-bold">Supply &amp; Delivery</h1>
-                <p className="text-sm text-gray-400">Sourcing, fulfilment, delivery, invoicing</p>
-              </div>
+
+      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-8 pb-16">
+        {/* Header */}
+        <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }}
+          className="flex flex-col sm:flex-row items-start sm:items-center justify-between mb-8 gap-4">
+          <div>
+            <h1 className="text-3xl font-bold text-slate-800 dark:text-white flex items-center gap-3">
+              <Truck className="w-8 h-8 text-emerald-600" />
+              Supply &amp; Delivery
+            </h1>
+            <p className="text-slate-500 dark:text-slate-400 mt-1">
+              Sourcing, fulfilment, delivery, invoicing
+            </p>
+          </div>
+
+          <div className="flex items-center gap-3">
+            <div className="neu-inset px-4 py-2 rounded-full flex items-center gap-2">
+              <Sparkles className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+              <span className="text-sm font-semibold tracking-wide text-emerald-800 dark:text-emerald-200 hidden sm:inline">SD</span>
             </div>
-
-            <div className="flex items-center gap-2 self-start sm:self-auto">
-              <span className="neu-raised px-3 py-1.5 rounded-full text-xs flex items-center gap-1.5 text-emerald-400">
-                <Sparkles className="w-3.5 h-3.5" /> Supply &amp; Delivery
-              </span>
-              <button onClick={toggleTheme} className="neu-raised p-2 rounded-lg" aria-label="Toggle theme">
-                {isDark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
-              </button>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
-            {kpis.map((kpi) => {
-              const Icon = kpi.icon
-              return (
-                <div key={kpi.label} className="neu-raised rounded-xl p-5">
-                  <Icon className="w-6 h-6 text-emerald-400 mb-3" />
-                  <div className="text-3xl font-bold">{kpi.value}</div>
-                  <div className="text-sm text-gray-400 mt-1">{kpi.label}</div>
-                  {kpi.sub && <div className="text-xs text-gray-500 mt-0.5">{kpi.sub}</div>}
-                </div>
-              )
-            })}
-          </div>
-
-          <div className="flex items-center gap-2 mb-3">
-            <Package className="w-4 h-4 text-emerald-400" />
-            <span className="font-semibold text-sm">Sections</span>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            {sections.map((section) => {
-              const Icon = section.icon
-              return (
-                <button
-                  key={section.path}
-                  onClick={() => navigate(section.path)}
-                  className="neu-raised rounded-xl p-4 flex items-center justify-between text-left hover:opacity-90 transition"
-                >
-                  <div className="flex items-center gap-3 min-w-0">
-                    <Icon className="w-6 h-6 text-emerald-400 shrink-0" />
-                    <div className="min-w-0">
-                      <div className="font-semibold truncate">{section.title}</div>
-                      <div className="text-xs text-gray-400 truncate">{section.description}</div>
-                    </div>
-                  </div>
-                  <ChevronRight className="w-4 h-4 text-gray-400 shrink-0 ml-2" />
-                </button>
-              )
-            })}
+            <button onClick={toggleTheme}
+              className="neu-raised neu-btn w-12 h-12 rounded-2xl flex items-center justify-center hover:scale-110 transition-transform">
+              {isDark ? <Sun className="w-6 h-6 text-amber-400" /> : <Moon className="w-6 h-6 text-slate-600" />}
+            </button>
           </div>
         </motion.div>
-      </div>
+
+        {/* KPI cards */}
+        <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.1 }}
+          className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
+          {kpis.map((kpi) => {
+            const Icon = kpi.icon
+            return (
+              <div key={kpi.label} className="neu-raised rounded-2xl p-5">
+                <Icon className="w-6 h-6 text-emerald-600 dark:text-emerald-400 mb-3" />
+                <div className="text-3xl font-bold text-slate-800 dark:text-white">{kpi.value}</div>
+                <div className="text-sm text-slate-500 dark:text-slate-400 mt-1">{kpi.label}</div>
+                {kpi.sub && <div className="text-xs text-slate-400 dark:text-slate-500 mt-0.5">{kpi.sub}</div>}
+              </div>
+            )
+          })}
+        </motion.div>
+
+        {/* Sections */}
+        <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.15 }}
+          className="flex items-center gap-2 mb-4">
+          <Package className="w-5 h-5 text-emerald-600 dark:text-emerald-400" />
+          <span className="text-sm font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-300">Sections</span>
+        </motion.div>
+
+        <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.2 }}
+          className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          {sections.map((section) => {
+            const Icon = section.icon
+            return (
+              <button
+                key={section.path}
+                onClick={() => navigate(section.path)}
+                className="neu-raised neu-btn rounded-2xl p-4 flex items-center justify-between text-left hover:scale-[1.02] transition-transform"
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <Icon className="w-6 h-6 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                  <div className="min-w-0">
+                    <div className="font-semibold text-slate-800 dark:text-white truncate">{section.title}</div>
+                    <div className="text-xs text-slate-500 dark:text-slate-400 truncate">{section.description}</div>
+                  </div>
+                </div>
+                <ChevronRight className="w-4 h-4 text-slate-400 shrink-0 ml-2" />
+              </button>
+            )
+          })}
+        </motion.div>
+      </main>
     </div>
   )
 }
