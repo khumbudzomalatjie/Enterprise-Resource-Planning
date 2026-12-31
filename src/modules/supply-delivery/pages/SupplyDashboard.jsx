@@ -4,7 +4,8 @@ import { motion } from 'framer-motion'
 import {
   Truck, FileText, Package, Send, Receipt,
   Tag, Building2, ShoppingCart, ChevronRight,
-  Sparkles, Sun, Moon, FileSearch, ClipboardList, PackageCheck,
+  Sparkles, Sun, Moon, FileSearch, ClipboardList,
+  PackageCheck, BarChart3, History,
 } from 'lucide-react'
 import Navbar from '../../../components/Navbar'
 import useThemeStore from '../../../store/themeStore'
@@ -56,6 +57,8 @@ export default function SupplyDashboard() {
     { title: 'Fulfilment',         description: 'Line-by-line fulfilment and partial-delivery approvals', icon: PackageCheck,  path: '/supply-delivery/fulfilment' },
     { title: 'Deliveries',         description: 'Schedule, dispatch and complete with POD',               icon: Send,          path: '/supply-delivery/deliveries' },
     { title: 'Invoices',           description: 'Generate invoices, record payments, track balances',     icon: Receipt,       path: '/supply-delivery/invoices' },
+    { title: 'Reports',            description: 'Aging, profitability, spend, delivery performance',     icon: BarChart3,     path: '/supply-delivery/reports' },
+    { title: 'Audit Trail',        description: 'Full history of SD actions',                             icon: History,       path: '/supply-delivery/audit' },
   ]
 
   return (
