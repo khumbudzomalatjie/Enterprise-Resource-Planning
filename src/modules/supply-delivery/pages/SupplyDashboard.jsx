@@ -45,15 +45,16 @@ export default function SupplyDashboard() {
   ]
 
   const sections = [
-    { title: 'Product Catalogue',  description: 'Manage products, categories, pricing and history', icon: Package,       path: '/supply-delivery/products' },
-    { title: 'Product Categories', description: 'Group products by category',                        icon: Tag,           path: '/supply-delivery/product-categories' },
-    { title: 'Customers',          description: 'Independent customer database, contacts and addresses', icon: Building2, path: '/supply-delivery/customers' },
-    { title: 'Supplier Directory', description: 'Procurement vendors (read-only) and external suppliers', icon: Truck,   path: '/supply-delivery/suppliers' },
-    { title: 'Quotations',         description: 'Create and manage quotations, PDF, accept/reject',   icon: FileText,      path: '/supply-delivery/quotations' },
-    { title: 'Customer Orders',    description: 'Orders converted from accepted quotations',          icon: ShoppingCart,  path: '/supply-delivery/orders' },
-    { title: 'Supplier Enquiries', description: 'Send enquiries to suppliers and compare quotes',     icon: FileSearch,    path: '/supply-delivery/enquiries' },
+    { title: 'Product Catalogue',  description: 'Manage products, categories, pricing and history',       icon: Package,       path: '/supply-delivery/products' },
+    { title: 'Product Categories', description: 'Group products by category',                              icon: Tag,           path: '/supply-delivery/product-categories' },
+    { title: 'Customers',          description: 'Independent customer database, contacts and addresses',   icon: Building2,     path: '/supply-delivery/customers' },
+    { title: 'Supplier Directory', description: 'Procurement vendors (read-only) and external suppliers', icon: Truck,         path: '/supply-delivery/suppliers' },
+    { title: 'Quotations',         description: 'Create and manage quotations, PDF, accept/reject',       icon: FileText,      path: '/supply-delivery/quotations' },
+    { title: 'Customer Orders',    description: 'Orders converted from accepted quotations',              icon: ShoppingCart,  path: '/supply-delivery/orders' },
+    { title: 'Supplier Enquiries', description: 'Send enquiries to suppliers and compare quotes',         icon: FileSearch,    path: '/supply-delivery/enquiries' },
     { title: 'Supplier Orders',    description: 'Purchase orders placed with vendors and external suppliers', icon: ClipboardList, path: '/supply-delivery/supplier-orders' },
-    { title: 'Fulfilment',         description: 'Line-by-line fulfilment and partial-delivery approvals', icon: PackageCheck, path: '/supply-delivery/fulfilment' },
+    { title: 'Fulfilment',         description: 'Line-by-line fulfilment and partial-delivery approvals', icon: PackageCheck,  path: '/supply-delivery/fulfilment' },
+    { title: 'Deliveries',         description: 'Schedule, dispatch and complete with POD',               icon: Send,          path: '/supply-delivery/deliveries' },
   ]
 
   return (
