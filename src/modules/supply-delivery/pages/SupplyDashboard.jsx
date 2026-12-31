@@ -4,7 +4,7 @@ import { motion } from 'framer-motion'
 import {
   Truck, FileText, Package, Send, Receipt,
   Tag, Building2, ShoppingCart, ChevronRight,
-  Sparkles, Sun, Moon, FileSearch, ClipboardList,
+  Sparkles, Sun, Moon, FileSearch, ClipboardList, PackageCheck,
 } from 'lucide-react'
 import Navbar from '../../../components/Navbar'
 import useThemeStore from '../../../store/themeStore'
@@ -45,54 +45,15 @@ export default function SupplyDashboard() {
   ]
 
   const sections = [
-    {
-      title: 'Product Catalogue',
-      description: 'Manage products, categories, pricing and history',
-      icon: Package,
-      path: '/supply-delivery/products',
-    },
-    {
-      title: 'Product Categories',
-      description: 'Group products by category',
-      icon: Tag,
-      path: '/supply-delivery/product-categories',
-    },
-    {
-      title: 'Customers',
-      description: 'Independent customer database, contacts and addresses',
-      icon: Building2,
-      path: '/supply-delivery/customers',
-    },
-    {
-      title: 'Supplier Directory',
-      description: 'Procurement vendors (read-only) and external suppliers',
-      icon: Truck,
-      path: '/supply-delivery/suppliers',
-    },
-    {
-      title: 'Quotations',
-      description: 'Create and manage quotations, PDF, accept/reject',
-      icon: FileText,
-      path: '/supply-delivery/quotations',
-    },
-    {
-      title: 'Customer Orders',
-      description: 'Orders converted from accepted quotations',
-      icon: ShoppingCart,
-      path: '/supply-delivery/orders',
-    },
-    {
-      title: 'Supplier Enquiries',
-      description: 'Send enquiries to suppliers and compare quotes',
-      icon: FileSearch,
-      path: '/supply-delivery/enquiries',
-    },
-    {
-      title: 'Supplier Orders',
-      description: 'Purchase orders placed with vendors and external suppliers',
-      icon: ClipboardList,
-      path: '/supply-delivery/supplier-orders',
-    },
+    { title: 'Product Catalogue',  description: 'Manage products, categories, pricing and history', icon: Package,       path: '/supply-delivery/products' },
+    { title: 'Product Categories', description: 'Group products by category',                        icon: Tag,           path: '/supply-delivery/product-categories' },
+    { title: 'Customers',          description: 'Independent customer database, contacts and addresses', icon: Building2, path: '/supply-delivery/customers' },
+    { title: 'Supplier Directory', description: 'Procurement vendors (read-only) and external suppliers', icon: Truck,   path: '/supply-delivery/suppliers' },
+    { title: 'Quotations',         description: 'Create and manage quotations, PDF, accept/reject',   icon: FileText,      path: '/supply-delivery/quotations' },
+    { title: 'Customer Orders',    description: 'Orders converted from accepted quotations',          icon: ShoppingCart,  path: '/supply-delivery/orders' },
+    { title: 'Supplier Enquiries', description: 'Send enquiries to suppliers and compare quotes',     icon: FileSearch,    path: '/supply-delivery/enquiries' },
+    { title: 'Supplier Orders',    description: 'Purchase orders placed with vendors and external suppliers', icon: ClipboardList, path: '/supply-delivery/supplier-orders' },
+    { title: 'Fulfilment',         description: 'Line-by-line fulfilment and partial-delivery approvals', icon: PackageCheck, path: '/supply-delivery/fulfilment' },
   ]
 
   return (
@@ -113,11 +74,7 @@ export default function SupplyDashboard() {
               <span className="neu-raised px-3 py-1.5 rounded-full text-xs flex items-center gap-1.5 text-emerald-400">
                 <Sparkles className="w-3.5 h-3.5" /> Supply &amp; Delivery
               </span>
-              <button
-                onClick={toggleTheme}
-                className="neu-raised p-2 rounded-lg"
-                aria-label="Toggle theme"
-              >
+              <button onClick={toggleTheme} className="neu-raised p-2 rounded-lg" aria-label="Toggle theme">
                 {isDark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
               </button>
             </div>
