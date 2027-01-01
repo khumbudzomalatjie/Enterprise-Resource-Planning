@@ -6,7 +6,7 @@ import useHRStore from '../store/hrStore'
 import useThemeStore from '../../../store/themeStore'
 import { supabase } from '../../../lib/supabaseClient'
 import toast from 'react-hot-toast'
-import { 
+import {
   User, Save, Upload, ChevronRight, ArrowLeft,
   Mail, Phone, MapPin, Calendar, Briefcase, Shield, Users,
   Clock, CreditCard, FileText, Eye, Download, Trash2,
@@ -42,7 +42,7 @@ export default function EmployeeDetail() {
   const [editData, setEditData] = useState(null)
   const [activeTab, setActiveTab] = useState('general')
   const [uploading, setUploading] = useState(false)
-  
+
   const [attendanceRecords, setAttendanceRecords] = useState([])
   const [payrollHistory, setPayrollHistory] = useState([])
   const [payrollDetails, setPayrollDetails] = useState(null)
@@ -187,7 +187,7 @@ export default function EmployeeDetail() {
         .gte('shift_date', new Date().toISOString().split('T')[0])
         .order('shift_date', { ascending: true })
         .limit(30)
-      
+
       if (shiftData && shiftData.length > 0) {
         setSchedules(shiftData)
       } else {
@@ -197,7 +197,7 @@ export default function EmployeeDetail() {
           .eq('employee_id', id)
           .neq('assignment_status', 'released')
           .order('assigned_at', { ascending: false })
-        
+
         const mappedAssignments = (assignmentData || []).map(a => ({
           id: a.id,
           shift_date: a.jobs?.scheduled_date,
@@ -231,7 +231,7 @@ export default function EmployeeDetail() {
         .select('*, leave_types(name, color, icon, days_per_year)')
         .eq('employee_id', id)
         .eq('year', new Date().getFullYear())
-      
+
       if (error) { console.error('Leave balances error:', error.message); setLeaveBalances([]) }
       else {
         setLeaveBalances(data || [])
@@ -273,7 +273,7 @@ export default function EmployeeDetail() {
       const weekStart = new Date()
       weekStart.setDate(weekStart.getDate() - weekStart.getDay())
       const weekStartStr = weekStart.toISOString().split('T')[0]
-      
+
       let totalHours = 0
       try {
         const { data: weekAttendance } = await supabase
@@ -325,7 +325,7 @@ export default function EmployeeDetail() {
       toast.error('End date must be after start date')
       return
     }
-    
+
     const diffDays = Math.ceil((end - start) / (1000 * 60 * 60 * 24)) + 1
 
     setSubmittingLeave(true)
@@ -416,7 +416,7 @@ export default function EmployeeDetail() {
 
   const handleDeleteAttachment = async (docId, docUrl) => {
     if (!window.confirm('Are you sure you want to permanently delete this file?')) return
-    
+
     try {
       const { error: dbError } = await supabase.from('employee_documents').delete().eq('id', docId)
       if (dbError) throw dbError
@@ -506,11 +506,11 @@ export default function EmployeeDetail() {
 
         <div className="flex items-center gap-2 mb-3 flex-wrap px-2">
           <span className="text-base font-bold text-slate-700 dark:text-slate-300">Employee:</span>
-          <input 
-            value={`${editData?.first_name || employee.first_name} ${editData?.last_name || employee.last_name}`} 
+          <input
+            value={`${editData?.first_name || employee.first_name} ${editData?.last_name || employee.last_name}`}
             readOnly={!isEditing}
             onChange={e => { const [first, ...last] = e.target.value.split(' '); setEditData({...editData, first_name: first || '', last_name: last.join(' ') || ''}) }}
-            className="border border-[#2c73b6] bg-white dark:bg-slate-700 h-7 px-2 outline-none w-[340px] text-sm" 
+            className="border border-[#2c73b6] bg-white dark:bg-slate-700 h-7 px-2 outline-none w-[340px] text-sm"
           />
           {isEditing ? (
             <>
@@ -557,7 +557,7 @@ export default function EmployeeDetail() {
         </div>
 
         <div className="border border-[#2f77bb] bg-[#d7e5f2] dark:bg-slate-800 p-2.5 min-h-[400px]">
-          
+
           {activeTab === 'general' && (
             <div className="grid grid-cols-1 lg:grid-cols-[1fr_170px] gap-5">
               <div>
@@ -570,7 +570,7 @@ export default function EmployeeDetail() {
                   <div className={valueCellClass + " border-b border-[#2f77bb] min-h-[38px] flex items-center px-2"}>
                     {isEditing ? <input value={editData?.first_name || ''} onChange={e => setEditData({...editData, first_name: e.target.value})} className={inputClass} /> : <span>{employee.first_name}</span>}
                   </div>
-                  
+
                   <div className={labelCellClass + " border-r border-b border-[#2f77bb] min-h-[38px] flex items-center justify-end px-2"}>ID Number:</div>
                   <div className={valueCellClass + " border-r border-b border-[#2f77bb] min-h-[38px] flex items-center px-2"}>
                     {isEditing ? <input value={editData?.id_number || ''} onChange={e => setEditData({...editData, id_number: e.target.value})} className={inputClass} /> : <span>{employee.id_number || '-'}</span>}
@@ -706,7 +706,7 @@ export default function EmployeeDetail() {
                     <div key={i} className="bg-white dark:bg-slate-700 border border-[#b8ccdc] rounded p-3"><p className="text-xs text-slate-500">{item.label}</p><p className="font-semibold text-slate-800 dark:text-white">{item.value}</p></div>
                   ))}
                 </div>
-              ) : <div className="text-center py-8"><CreditCard className="w-12 h-12 text-slate-300 mx-auto mb-2" /><p className="text-slate-500">No payroll details configured. Please go to Payroll > Employee Profiles to set this up.</p></div>}
+              ) : <div className="text-center py-8"><CreditCard className="w-12 h-12 text-slate-300 mx-auto mb-2" /><p className="text-slate-500">No payroll details configured. Please go to Payroll → Employee Profiles to set this up.</p></div>}
             </div>
           )}
 
@@ -737,7 +737,7 @@ export default function EmployeeDetail() {
               </div>
 
               <div className="mb-3">
-                <button 
+                <button
                   onClick={() => setShowApplyForm(!showApplyForm)}
                   className="neo-btn h-8 px-4 rounded-md bg-gradient-to-b from-emerald-500 to-emerald-700 text-white font-bold text-sm flex items-center gap-1"
                 >
@@ -821,8 +821,8 @@ export default function EmployeeDetail() {
                               <td className="p-2 border border-[#b8ccdc] font-bold">{leave.total_days}</td>
                               <td className="p-2 border border-[#b8ccdc]">
                                 <span className={`px-2 py-0.5 rounded-full text-xs ${
-                                  leave.status === 'approved' ? 'bg-emerald-100 text-emerald-700' : 
-                                  leave.status === 'pending' ? 'bg-amber-100 text-amber-700' : 
+                                  leave.status === 'approved' ? 'bg-emerald-100 text-emerald-700' :
+                                  leave.status === 'pending' ? 'bg-amber-100 text-amber-700' :
                                   'bg-red-100 text-red-700'
                                 }`}>
                                   {leave.status}
@@ -854,14 +854,14 @@ export default function EmployeeDetail() {
                         const used = Number(balance.used_days) || 0
                         const pending = Number(balance.pending_days) || 0
                         const remaining = Number(balance.remaining_days) || (allocated - used - pending)
-                        
+
                         return (
-                          <div key={balance.id || i} 
-                            className="bg-white dark:bg-slate-700 border border-[#b8ccdc] rounded-xl p-4" 
+                          <div key={balance.id || i}
+                            className="bg-white dark:bg-slate-700 border border-[#b8ccdc] rounded-xl p-4"
                             style={{ borderLeftColor: color, borderLeftWidth: '4px' }}>
                             <p className="font-bold text-slate-800 dark:text-white text-sm mb-2">{typeName}</p>
                             <div className="w-full h-2 bg-slate-200 dark:bg-slate-600 rounded-full mb-2 overflow-hidden">
-                              <div className="h-full rounded-full transition-all" 
+                              <div className="h-full rounded-full transition-all"
                                 style={{ width: `${allocated > 0 ? Math.min(((used + pending) / allocated) * 100, 100) : 0}%`, backgroundColor: color }}>
                               </div>
                             </div>
