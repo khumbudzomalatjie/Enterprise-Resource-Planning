@@ -6,7 +6,7 @@ import usePayrollStore from '../store/payrollStore'
 import useThemeStore from '../../../store/themeStore'
 import { supabase } from '../../../lib/supabaseClient'
 import toast from 'react-hot-toast'
-import { 
+import {
   CreditCard, DollarSign, FileText, Clock, Users,
   TrendingUp, TrendingDown, Calculator, Calendar,
   Sparkles, Sun, Moon, ChevronRight, ArrowLeft,
@@ -15,11 +15,17 @@ import {
 } from 'lucide-react'
 
 export default function PayrollDashboard() {
-  const { stats, fetchPayrollStats, fetchPayrollPeriods, fetchPayslips, loading } = usePayrollStore()
+  const { stats, fetchPayrollStats, fetchPayrollRuns, fetchPayslips, loading } = usePayrollStore()
   const { isDark, toggleTheme } = useThemeStore()
   const navigate = useNavigate()
   const [recentRuns, setRecentRuns] = useState([])
   const [recentPayslips, setRecentPayslips] = useState([])
+  const [derivedStats, setDerivedStats] = useState({
+    totalEmployees: 0,
+    paidThisMonth: 0,
+    pendingRuns: 0,
+    nextPayDate: 'N/A'
+  })
 
   useEffect(() => {
     loadData()
@@ -27,10 +33,11 @@ export default function PayrollDashboard() {
 
   const loadData = async () => {
     await fetchPayrollStats()
-    await fetchPayrollPeriods()
+    await fetchPayrollRuns()
     await fetchPayslips()
     await loadRecentRuns()
     await loadRecentPayslips()
+    await loadDerivedStats()
   }
 
   const loadRecentRuns = async () => {
@@ -59,19 +66,60 @@ export default function PayrollDashboard() {
     }
   }
 
+  // ✅ NEW — compute the 4 stat values the original statCards expected but
+  // getPayrollStats() doesn't return. Keeps every card showing real data.
+  const loadDerivedStats = async () => {
+    try {
+      const today = new Date()
+      const monthStart = new Date(today.getFullYear(), today.getMonth(), 1)
+        .toISOString().split('T')[0]
+
+      const [
+        { count: totalEmployees },
+        { count: paidThisMonth },
+        { count: pendingRuns },
+        { data: nextRun }
+      ] = await Promise.all([
+        supabase.from('employees').select('*', { count: 'exact', head: true })
+          .eq('employment_status', 'active'),
+        supabase.from('payslips').select('*', { count: 'exact', head: true })
+          .eq('status', 'paid')
+          .gte('payment_date', monthStart),
+        supabase.from('payroll_runs').select('*', { count: 'exact', head: true })
+          .in('status', ['draft', 'processing']),
+        supabase.from('payroll_runs').select('payment_date')
+          .gte('payment_date', today.toISOString().split('T')[0])
+          .order('payment_date', { ascending: true })
+          .limit(1)
+          .maybeSingle()
+      ])
+
+      setDerivedStats({
+        totalEmployees: totalEmployees || 0,
+        paidThisMonth: paidThisMonth || 0,
+        pendingRuns: pendingRuns || 0,
+        nextPayDate: nextRun?.payment_date || 'N/A'
+      })
+    } catch (err) {
+      console.error('Error loading derived stats:', err)
+    }
+  }
+
   const formatCurrency = (amount) => {
     return new Intl.NumberFormat('en-ZA', { style: 'currency', currency: 'ZAR' }).format(amount || 0)
   }
 
+  // ✅ FIXED — statCards now pull from derivedStats for the 4 values
+  // getPayrollStats() doesn't return, so no more stuck "0" / "N/A".
   const statCards = [
-    { icon: Users, label: 'Total Employees', value: stats.totalEmployees || 0, color: 'text-blue-600', bg: 'bg-blue-100 dark:bg-blue-900/30' },
-    { icon: CheckCircle2, label: 'Paid This Month', value: stats.paidThisMonth || 0, color: 'text-emerald-600', bg: 'bg-emerald-100 dark:bg-emerald-900/30' },
-    { icon: DollarSign, label: 'Payroll Cost', value: formatCurrency(stats.totalNetSalary), color: 'text-purple-600', bg: 'bg-purple-100 dark:bg-purple-900/30' },
-    { icon: Clock, label: 'Pending Runs', value: stats.pendingRuns || 0, color: 'text-amber-600', bg: 'bg-amber-100 dark:bg-amber-900/30' },
-    { icon: TrendingDown, label: 'Total Deductions', value: formatCurrency(stats.totalDeductions), color: 'text-red-600', bg: 'bg-red-100 dark:bg-red-900/30' },
-    { icon: TrendingUp, label: 'Net Salaries', value: formatCurrency(stats.totalNetSalary), color: 'text-emerald-600', bg: 'bg-emerald-100 dark:bg-emerald-900/30' },
-    { icon: Calendar, label: 'Next Pay Date', value: stats.nextPayDate || 'N/A', color: 'text-indigo-600', bg: 'bg-indigo-100 dark:bg-indigo-900/30' },
-    { icon: Calculator, label: 'Avg Salary', value: formatCurrency(stats.averageSalary), color: 'text-teal-600', bg: 'bg-teal-100 dark:bg-teal-900/30' },
+    { icon: Users,         label: 'Total Employees', value: derivedStats.totalEmployees,    color: 'text-blue-600',    bg: 'bg-blue-100 dark:bg-blue-900/30' },
+    { icon: CheckCircle2,  label: 'Paid This Month', value: derivedStats.paidThisMonth,    color: 'text-emerald-600', bg: 'bg-emerald-100 dark:bg-emerald-900/30' },
+    { icon: DollarSign,    label: 'Payroll Cost',    value: formatCurrency(stats.totalNetSalary), color: 'text-purple-600', bg: 'bg-purple-100 dark:bg-purple-900/30' },
+    { icon: Clock,         label: 'Pending Runs',    value: derivedStats.pendingRuns,      color: 'text-amber-600',   bg: 'bg-amber-100 dark:bg-amber-900/30' },
+    { icon: TrendingDown,  label: 'Total Deductions',value: formatCurrency(stats.totalDeductions), color: 'text-red-600', bg: 'bg-red-100 dark:bg-red-900/30' },
+    { icon: TrendingUp,    label: 'Net Salaries',    value: formatCurrency(stats.totalNetSalary), color: 'text-emerald-600', bg: 'bg-emerald-100 dark:bg-emerald-900/30' },
+    { icon: Calendar,      label: 'Next Pay Date',   value: derivedStats.nextPayDate,      color: 'text-indigo-600',  bg: 'bg-indigo-100 dark:bg-indigo-900/30' },
+    { icon: Calculator,    label: 'Avg Salary',      value: formatCurrency(stats.averageSalary), color: 'text-teal-600', bg: 'bg-teal-100 dark:bg-teal-900/30' },
   ]
 
   const quickActions = [
@@ -139,7 +187,6 @@ export default function PayrollDashboard() {
 
         {/* Recent Runs & Recent Payslips */}
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          {/* Recent Payroll Runs */}
           <motion.div initial={{ opacity: 0, x: -20 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: 0.3 }}
             className="neu-raised rounded-3xl p-6">
             <div className="flex items-center justify-between mb-4">
@@ -173,7 +220,6 @@ export default function PayrollDashboard() {
             )}
           </motion.div>
 
-          {/* Recent Payslips */}
           <motion.div initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: 0.3 }}
             className="neu-raised rounded-3xl p-6">
             <div className="flex items-center justify-between mb-4">
