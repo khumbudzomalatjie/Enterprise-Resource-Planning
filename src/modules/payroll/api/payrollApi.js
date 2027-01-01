@@ -68,7 +68,6 @@ export const payrollApi = {
 
     if (filters.employee_id) query = query.eq('employee_id', filters.employee_id)
     if (filters.payroll_run_id) query = query.eq('payroll_run_id', filters.payroll_run_id)
-    // ✅ Accept legacy key too — silently ignored if not provided
     if (filters.payroll_period_id) query = query.eq('payroll_run_id', filters.payroll_period_id)
     if (filters.status) query = query.eq('status', filters.status)
 
@@ -145,9 +144,6 @@ export const payrollApi = {
 
   // ═══════════════════════════════════════════════════════════════
   // PAYROLL RUNS — canonical "period" concept for this module
-  // ✅ If the payroll_periods table exists independently and is used
-  //    elsewhere in the UI, the 3 legacy helpers below still call it.
-  //    If that table does NOT exist, remove the 3 helpers + any callers.
   // ═══════════════════════════════════════════════════════════════
   async getPayrollRuns() {
     const { data, error } = await supabase
@@ -167,7 +163,7 @@ export const payrollApi = {
     return { data, error }
   },
 
-  // ⚠️ Legacy — only kept for backward compat.
+  // Legacy — kept for backward compat only.
   async getPayrollPeriods() {
     const { data, error } = await supabase
       .from('payroll_periods')
@@ -199,7 +195,7 @@ export const payrollApi = {
   },
 
   // ═══════════════════════════════════════════════════════════════
-  // TAX BRACKETS  ✅ default = current year, fall back to most recent year
+  // TAX BRACKETS
   // ═══════════════════════════════════════════════════════════════
   async getTaxBrackets(taxYear = null) {
     const year = taxYear || new Date().getFullYear()
@@ -213,7 +209,6 @@ export const payrollApi = {
     if (error) return { data: null, error }
     if (data && data.length > 0) return { data, error: null }
 
-    // ✅ Fallback: find the most recent year that has data
     const { data: fallback, error: fbError } = await supabase
       .from('tax_brackets')
       .select('*')
@@ -242,11 +237,13 @@ export const payrollApi = {
     return { data, error }
   },
 
-  async getEmployeeDeductions(employeeId) {
+  // ✅ FIXED — filter by payroll_profile_id (matches EmployeePayrollDetail.jsx
+  // which writes employee_deductions with only payroll_profile_id set).
+  async getEmployeeDeductions(payrollProfileId) {
     const { data, error } = await supabase
       .from('employee_deductions')
       .select('*, deduction_types(*)')
-      .eq('employee_id', employeeId)
+      .eq('payroll_profile_id', payrollProfileId)
       .eq('is_active', true)
     return { data, error }
   },
@@ -289,10 +286,6 @@ export const payrollApi = {
 
   // ═══════════════════════════════════════════════════════════════
   // DASHBOARD STATS
-  // ✅ Uses payroll_runs for current period
-  // ✅ Excludes draft payslips from aggregates
-  // ✅ Correct average (sum ÷ count)
-  // ✅ try/catch so a failure doesn't return undefined
   // ═══════════════════════════════════════════════════════════════
   async getPayrollStats() {
     try {
@@ -356,11 +349,8 @@ export const payrollApi = {
 
   // ═══════════════════════════════════════════════════════════════
   // RUN PAYROLL
-  // ✅ Refuses to re-run a completed/locked run
   // ═══════════════════════════════════════════════════════════════
   async runPayroll(runId) {
-    // ✅ Guard against double-run — if the run is already completed,
-    //    refuse. The RPC should also enforce this server-side.
     const { data: run, error: runErr } = await supabase
       .from('payroll_runs')
       .select('id, status, run_number')
