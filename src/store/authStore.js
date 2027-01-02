@@ -37,8 +37,13 @@ const useAuthStore = create((set, get) => ({
   },
 
   // ============================================================
-  // FETCH PROFILE — uses SECURITY DEFINER RPC `get_my_profile`
-  // so RLS can't block it.
+  // FETCH PROFILE
+  //   1. Try SECURITY DEFINER RPC get_my_profile() — bypasses RLS.
+  //      NOTE: Supabase .rpc() on a RETURNS TABLE function returns
+  //      an ARRAY of rows, not a single object. We unwrap [0].
+  //   2. If the RPC is unavailable or returns nothing, fall back
+  //      to a direct SELECT from profiles (may fail under RLS).
+  //   Never fabricate a fake 'customer' profile on failure.
   // ============================================================
   fetchProfile: async (userId) => {
     try {
@@ -47,26 +52,32 @@ const useAuthStore = create((set, get) => ({
       const { data: { session } } = await supabase.auth.getSession()
       console.log('[authStore] session present:', !!session?.access_token, '| uid:', session?.user?.id)
 
-      // ── Primary path: SECURITY DEFINER RPC (bypasses RLS) ────────────
+      // ── Primary path: SECURITY DEFINER RPC ─────────────────────
       const { data: rpcData, error: rpcError } = await supabase.rpc('get_my_profile')
 
       if (!rpcError && rpcData) {
-        console.log('[authStore] profile loaded via RPC:', {
-          id: rpcData.id,
-          email: rpcData.email,
-          full_name: rpcData.full_name,
-          role: rpcData.role,
-          is_active: rpcData.is_active,
-        })
-        set({ profile: rpcData, error: null })
-        return
+        const row = Array.isArray(rpcData) ? rpcData[0] : rpcData
+
+        if (row && row.id) {
+          console.log('[authStore] profile loaded via RPC:', {
+            id: row.id,
+            email: row.email,
+            full_name: row.full_name,
+            role: row.role,
+            is_active: row.is_active,
+          })
+          set({ profile: row, error: null })
+          return
+        }
+        console.warn('[authStore] RPC get_my_profile returned no usable row:', rpcData)
       }
 
       if (rpcError) {
-        console.warn('[authStore] RPC get_my_profile failed:', rpcError.code, rpcError.message, rpcError.details, rpcError.hint)
+        console.warn('[authStore] RPC get_my_profile failed:',
+          rpcError.code, rpcError.message, rpcError.details, rpcError.hint)
       }
 
-      // ── Fallback: direct SELECT (may fail under RLS) ────────────────
+      // ── Fallback: direct SELECT (may fail under RLS) ────────────
       console.log('[authStore] falling back to direct profiles SELECT')
       const { data, error } = await supabase
         .from('profiles')
@@ -115,7 +126,7 @@ const useAuthStore = create((set, get) => ({
   },
 
   // ============================================================
-  // REALTIME
+  // REALTIME: subscribe to changes on THIS user's profile row
   // ============================================================
   subscribeToProfileChanges: (userId) => {
     const existing = get()._profileChannel
