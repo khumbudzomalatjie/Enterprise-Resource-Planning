@@ -22,10 +22,23 @@ export default function CreateQuotation() {
   const [servicesList, setServicesList] = useState([])
 
   const [formData, setFormData] = useState({
-    client_id: '', client_name: '', client_email: '', client_phone: '', client_address: '',
+    client_id: '',
+    client_name: '',
+    client_email: '',
+    client_phone: '',
+    client_address: '',
+    // extra autofill fields (UI only — saved if columns exist, otherwise ignored)
+    client_contact_person: '',
+    client_contact_email: '',
+    client_contact_phone: '',
+    client_vat_number: '',
+    client_tax_number: '',
+    client_type: '',
     quotation_date: new Date().toISOString().split('T')[0],
     valid_until: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
-    notes: '', status: 'draft', template_type: 'Standard'
+    notes: '',
+    status: 'draft',
+    template_type: 'Standard',
   })
 
   const [items, setItems] = useState([
@@ -33,9 +46,7 @@ export default function CreateQuotation() {
   ])
 
   useEffect(() => {
-    // ✅ FIX: fetch ALL non-former clients (not just 'active') so the picker
-    // shows leads/prospects/active/inactive/VIP — every client the CRM knows.
-    fetchClients()
+    fetchClients()                            // all non-former clients
     loadServices()
     if (isEditMode) loadQuotation(id)
   }, [id])
@@ -48,9 +59,7 @@ export default function CreateQuotation() {
         .eq('is_active', true)
         .order('category', { ascending: true })
 
-      if (!error && data) {
-        setServicesList(data)
-      }
+      if (!error && data) setServicesList(data)
     } catch (err) {
       console.error('Failed to load services', err)
     }
@@ -62,22 +71,106 @@ export default function CreateQuotation() {
     if (result.success && result.data) {
       const q = result.data
       setFormData({
-        client_id: q.client_id || '', client_name: q.client_name || '',
-        client_email: q.client_email || '', client_phone: q.client_phone || '', client_address: q.client_address || '',
-        quotation_date: q.quotation_date || '', valid_until: q.valid_until || '',
-        notes: q.notes || '', status: q.status || 'draft', template_type: 'Standard'
+        client_id: q.client_id || '',
+        client_name: q.client_name || '',
+        client_email: q.client_email || '',
+        client_phone: q.client_phone || '',
+        client_address: q.client_address || '',
+        client_contact_person: q.client_contact_person || '',
+        client_contact_email: q.client_contact_email || '',
+        client_contact_phone: q.client_contact_phone || '',
+        client_vat_number: q.client_vat_number || '',
+        client_tax_number: q.client_tax_number || '',
+        client_type: q.client_type || '',
+        quotation_date: q.quotation_date || '',
+        valid_until: q.valid_until || '',
+        notes: q.notes || '',
+        status: q.status || 'draft',
+        template_type: q.template_type || 'Standard',
       })
       if (q.quotation_items?.length > 0) setItems(q.quotation_items)
     }
     setLoading(false)
   }
 
+  // ============================================================
+  // AUTO-FILL FROM CRM
+  // Copies every field the client has — with sensible fallbacks
+  // for personal vs business clients. Clears fields that this
+  // client doesn't have (so switching clients doesn't leave stale
+  // data from the previous one).
+  // ============================================================
   const handleClientSelect = (e) => {
     const cid = e.target.value
-    const client = clients.find(c => c.id === cid)
-    if (client) {
-      setFormData({ ...formData, client_id: cid, client_name: client.company_name, client_email: client.email, client_phone: client.phone, client_address: client.address_line1 })
+    if (!cid) {
+      // "-- Select Client --" — clear everything except dates/status/notes
+      setFormData(prev => ({
+        ...prev,
+        client_id: '',
+        client_name: '',
+        client_email: '',
+        client_phone: '',
+        client_address: '',
+        client_contact_person: '',
+        client_contact_email: '',
+        client_contact_phone: '',
+        client_vat_number: '',
+        client_tax_number: '',
+        client_type: '',
+      }))
+      return
     }
+
+    const client = clients.find(c => c.id === cid)
+    if (!client) return
+
+    // Business vs personal name
+    const displayName = client.company_name
+      || [client.first_name, client.last_name].filter(Boolean).join(' ').trim()
+      || client.trading_name
+      || ''
+
+    // Build a full single-line address — the quotations table stores client_address
+    // as a TEXT column, so we concatenate the parts that exist
+    const addressParts = [
+      client.address_line1,
+      client.address_line2,
+      client.city,
+      client.state || client.province,
+      client.postal_code,
+      client.country,
+    ].filter(Boolean)
+
+    const fullAddress = addressParts.join(', ')
+
+    // Primary contact person name — prefer contact_full_name for business,
+    // fall back to first_name last_name for personal
+    const contactPerson = client.contact_full_name
+      || [client.first_name, client.last_name].filter(Boolean).join(' ').trim()
+      || ''
+
+    // Primary contact channels — prefer explicit contact_* fields, fall back
+    // to top-level email / mobile / phone
+    const contactEmail = client.contact_email || client.email || ''
+    const contactPhone = client.contact_mobile || client.mobile || client.phone || ''
+
+    setFormData(prev => ({
+      ...prev,
+      // ── Core fields on quotations table ─────────────────────
+      client_id: client.id,
+      client_name: displayName,
+      client_email: client.email || client.contact_email || '',
+      client_phone: client.phone || client.mobile || client.contact_mobile || '',
+      client_address: fullAddress,
+
+      // ── Extra context fields (shown in UI, saved if column exists) ──
+      client_contact_person: contactPerson,
+      client_contact_email: contactEmail,
+      client_contact_phone: contactPhone,
+      client_vat_number: client.vat_number || '',
+      client_tax_number: client.tax_number || '',
+      client_type: client.client_type || '',
+    }))
   }
 
   const handleItemChange = (index, field, value) => {
@@ -122,10 +215,24 @@ export default function CreateQuotation() {
     if (!formData.client_name) { toast.error('Client Name is required'); return }
     setSaving(true)
 
+    // Only send fields that exist on quotations table (per migration 9)
+    // — the extra client_contact_* fields are UI-only and stripped here
     const payload = {
-      ...formData,
-      subtotal: subTotal, discount_amount: totalDiscount, tax_amount: totalVat, total_amount: grandTotal,
-      payment_terms: '50% Deposit, Balance on Completion'
+      client_id: formData.client_id || null,
+      client_name: formData.client_name,
+      client_email: formData.client_email || null,
+      client_phone: formData.client_phone || null,
+      client_address: formData.client_address || null,
+      quotation_date: formData.quotation_date,
+      valid_until: formData.valid_until,
+      notes: formData.notes,
+      status: formData.status,
+      template_type: formData.template_type,
+      subtotal: subTotal,
+      discount_amount: totalDiscount,
+      tax_amount: totalVat,
+      total_amount: grandTotal,
+      payment_terms: '50% Deposit, Balance on Completion',
     }
 
     let result
@@ -176,7 +283,11 @@ export default function CreateQuotation() {
               <label className="text-xs text-slate-500 mb-1 block">Load from CRM</label>
               <select value={formData.client_id} onChange={handleClientSelect} className="w-full p-3 neu-inset rounded-xl">
                 <option value="">-- Select Client --</option>
-                {clients.map(c => <option key={c.id} value={c.id}>{c.company_name}</option>)}
+                {clients.map(c => (
+                  <option key={c.id} value={c.id}>
+                    {c.company_name || [c.first_name, c.last_name].filter(Boolean).join(' ') || c.email || 'Unnamed client'}
+                  </option>
+                ))}
               </select>
             </div>
             <div>
@@ -190,6 +301,32 @@ export default function CreateQuotation() {
             <div>
               <input value={formData.client_address} onChange={e => setFormData({...formData, client_address: e.target.value})} placeholder="Address" className="w-full p-3 neu-inset rounded-xl" />
             </div>
+
+            {/* Auto-filled contact person — shows when CRM client has one */}
+            {formData.client_contact_person && (
+              <div className="grid grid-cols-2 gap-4 pt-2 border-t border-slate-200 dark:border-slate-700">
+                <div>
+                  <label className="text-xs text-slate-500 mb-1 block">Contact Person</label>
+                  <div className="text-sm font-medium text-slate-800 dark:text-white">{formData.client_contact_person}</div>
+                </div>
+                <div>
+                  <label className="text-xs text-slate-500 mb-1 block">Contact Email</label>
+                  <div className="text-sm font-medium text-slate-800 dark:text-white truncate">{formData.client_contact_email || '—'}</div>
+                </div>
+                <div>
+                  <label className="text-xs text-slate-500 mb-1 block">Contact Phone</label>
+                  <div className="text-sm font-medium text-slate-800 dark:text-white">{formData.client_contact_phone || '—'}</div>
+                </div>
+                {(formData.client_vat_number || formData.client_tax_number) && (
+                  <div>
+                    <label className="text-xs text-slate-500 mb-1 block">VAT / Tax</label>
+                    <div className="text-sm font-medium text-slate-800 dark:text-white">
+                      {formData.client_vat_number || formData.client_tax_number}
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
           </div>
 
           <div className="neu-raised rounded-3xl p-6 bg-white dark:bg-slate-800 space-y-4">
