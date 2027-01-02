@@ -18,8 +18,7 @@ export default function CreateQuotation() {
 
   const [loading, setLoading] = useState(false)
   const [saving, setSaving] = useState(false)
-  
-  // ✅ RESTORED: State for inventory services
+
   const [servicesList, setServicesList] = useState([])
 
   const [formData, setFormData] = useState({
@@ -34,12 +33,13 @@ export default function CreateQuotation() {
   ])
 
   useEffect(() => {
-    fetchClients({ status: 'active' })
-    loadServices() // ✅ RESTORED: Load inventory on mount
+    // ✅ FIX: fetch ALL non-former clients (not just 'active') so the picker
+    // shows leads/prospects/active/inactive/VIP — every client the CRM knows.
+    fetchClients()
+    loadServices()
     if (isEditMode) loadQuotation(id)
   }, [id])
 
-  // ✅ RESTORED: Fetch items from the inventory database
   const loadServices = async () => {
     try {
       const { data, error } = await supabase
@@ -47,7 +47,7 @@ export default function CreateQuotation() {
         .select('*')
         .eq('is_active', true)
         .order('category', { ascending: true })
-      
+
       if (!error && data) {
         setServicesList(data)
       }
@@ -86,7 +86,6 @@ export default function CreateQuotation() {
     setItems(newItems)
   }
 
-  // ✅ RESTORED: Auto-fill the row when a user selects an inventory item
   const handleServiceSelect = (index, serviceId) => {
     const service = servicesList.find(s => s.id === serviceId)
     if (service) {
@@ -151,7 +150,7 @@ export default function CreateQuotation() {
     <div className={`min-h-screen bg-slate-50 dark:bg-slate-900 font-['Inter'] ${isDark ? 'dark' : ''}`}>
       <Navbar />
       <main className="max-w-5xl mx-auto px-4 pt-8 pb-16">
-        
+
         <div className="flex items-center gap-2 mb-6 text-sm">
           <Link to="/sales" className="text-slate-500 hover:text-emerald-600">Sales</Link>
           <ChevronRight className="w-4 h-4 text-slate-400" />
@@ -222,7 +221,6 @@ export default function CreateQuotation() {
             <table className="w-full text-sm min-w-[800px]">
               <thead>
                 <tr className="bg-slate-50 dark:bg-slate-700/50 text-left">
-                  {/* ✅ RESTORED: Added Inventory dropdown column */}
                   <th className="p-2 w-48">Load from Inventory</th>
                   <th className="p-2">Description</th>
                   <th className="p-2 w-20">Qty</th>
@@ -237,9 +235,8 @@ export default function CreateQuotation() {
               <tbody>
                 {items.map((item, index) => (
                   <tr key={index} className="border-b dark:border-slate-700">
-                    {/* ✅ RESTORED: Inventory Select Dropdown */}
                     <td className="p-2">
-                      <select 
+                      <select
                         className="w-full p-2 border rounded bg-blue-50 dark:bg-slate-800 text-xs font-semibold text-blue-800 dark:text-blue-300"
                         onChange={(e) => handleServiceSelect(index, e.target.value)}
                         value=""
