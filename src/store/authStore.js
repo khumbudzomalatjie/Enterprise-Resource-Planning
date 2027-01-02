@@ -7,7 +7,7 @@ const useAuthStore = create((set, get) => ({
   session: null,
   loading: true,
   error: null,
-  _profileChannel: null,   // ✅ internal — realtime channel handle
+  _profileChannel: null,
 
   // ============================================================
   // INITIALIZE
@@ -19,7 +19,7 @@ const useAuthStore = create((set, get) => ({
       const { data: { session }, error: sessionError } = await supabase.auth.getSession()
 
       if (sessionError) {
-        console.error('Session error:', sessionError)
+        console.error('[authStore] Session error:', sessionError.message)
         set({ loading: false })
         return
       }
@@ -27,81 +27,85 @@ const useAuthStore = create((set, get) => ({
       if (session?.user) {
         set({ user: session.user, session, loading: false })
         await get().fetchProfile(session.user.id)
-        get().subscribeToProfileChanges(session.user.id)   // ✅ realtime
+        get().subscribeToProfileChanges(session.user.id)
       } else {
         set({ loading: false })
       }
     } catch (error) {
-      console.error('Auth initialization error:', error)
+      console.error('[authStore] Auth initialization error:', error)
       set({ error: error.message, loading: false })
     }
   },
 
   // ============================================================
-  // FETCH PROFILE (unchanged logic)
+  // FETCH PROFILE — FIXED
+  //   * NO LONGER fabricates a fake profile with role='customer' on error
+  //   * Logs full error shape (code / message / details / hint)
+  //   * Uses maybeSingle() so "0 rows" is not mistaken for a thrown error
+  //   * Ensures session is loaded before querying
   // ============================================================
   fetchProfile: async (userId) => {
     try {
-      let { data, error } = await supabase
+      console.log('[authStore] fetchProfile start for', userId)
+
+      // Make sure the session is attached before the query — otherwise
+      // RLS sees us as anonymous and every policy returns 403.
+      const { data: { session } } = await supabase.auth.getSession()
+      console.log('[authStore] session present:', !!session?.access_token, '| uid:', session?.user?.id)
+
+      const { data, error } = await supabase
         .from('profiles')
         .select('*')
         .eq('id', userId)
-        .single()
+        .maybeSingle()
 
-      if (error && error.code === 'PGRST116') {
-        const user = get().user
-        const { data: newProfile, error: createError } = await supabase
-          .from('profiles')
-          .insert([{
-            id: userId,
-            email: user?.email || '',
-            full_name: user?.user_metadata?.full_name || user?.email?.split('@')[0] || 'User',
-            role: user?.user_metadata?.role || 'customer',
-            is_active: true
-          }])
-          .select()
-          .single()
-
-        if (createError) {
-          console.error('Error creating profile:', createError)
-          set({
-            profile: {
-              id: userId,
-              email: user?.email || '',
-              full_name: user?.user_metadata?.full_name || user?.email?.split('@')[0] || 'User',
-              role: user?.user_metadata?.role || 'customer'
-            }
-          })
-          return
-        }
-        data = newProfile
-      } else if (error) {
-        console.error('Error fetching profile:', error)
-        const user = get().user
+      if (error) {
+        // FULL error log — not the collapsed {Object}
+        console.error('[authStore] profiles SELECT failed:', {
+          code: error.code,
+          message: error.message,
+          details: error.details,
+          hint: error.hint,
+        })
         set({
-          profile: {
-            id: userId,
-            email: user?.email || '',
-            full_name: user?.user_metadata?.full_name || user?.email?.split('@')[0] || 'User',
-            role: user?.user_metadata?.role || 'customer'
-          }
+          error: `profiles fetch failed: ${error.code || ''} ${error.message || ''}`.trim(),
+          profile: null,
         })
         return
       }
 
-      set({ profile: data })
-    } catch (error) {
-      console.error('Error in fetchProfile:', error)
+      if (!data) {
+        // Row simply doesn't exist for this auth user
+        console.error('[authStore] profiles row MISSING for id:', userId)
+        set({
+          error: 'No profile row found for this user. Contact administrator.',
+          profile: null,
+        })
+        return
+      }
+
+      console.log('[authStore] profile loaded:', {
+        id: data.id,
+        email: data.email,
+        full_name: data.full_name,
+        role: data.role,
+        is_active: data.is_active,
+        deleted_at: data.deleted_at,
+      })
+      set({ profile: data, error: null })
+    } catch (err) {
+      console.error('[authStore] fetchProfile threw:', err)
+      set({
+        error: err?.message || 'Failed to load profile',
+        profile: null,
+      })
     }
   },
 
   // ============================================================
-  // ✅ REALTIME: subscribe to changes on THIS user's profile row
-  // Fires whenever a Super Admin edits role / hidden_modules /
-  // is_active / deleted_at in User Management.
+  // REALTIME: subscribe to changes on THIS user's profile row
   // ============================================================
   subscribeToProfileChanges: (userId) => {
-    // Unsubscribe any previous channel first
     const existing = get()._profileChannel
     if (existing) {
       try { supabase.removeChannel(existing) } catch {}
@@ -115,7 +119,7 @@ const useAuthStore = create((set, get) => ({
           event: 'UPDATE',
           schema: 'public',
           table: 'profiles',
-          filter: `id=eq.${userId}`
+          filter: `id=eq.${userId}`,
         },
         (payload) => {
           const updated = payload.new
@@ -123,10 +127,8 @@ const useAuthStore = create((set, get) => ({
           console.log('🔔 Profile updated in real time:', updated)
           set({ profile: updated })
 
-          // ✅ If we've been deactivated or deleted, sign out immediately
           if (updated.is_active === false || updated.deleted_at) {
             console.warn('🚫 Your account has been deactivated. Signing out...')
-            // Import here to avoid a circular dependency
             import('react-hot-toast').then(({ default: toast }) => {
               toast.error('Your account has been deactivated. Please contact an administrator.')
             }).catch(() => {})
@@ -143,7 +145,7 @@ const useAuthStore = create((set, get) => ({
   },
 
   // ============================================================
-  // SIGN IN (unchanged, plus realtime subscribe)
+  // SIGN IN
   // ============================================================
   signIn: async (email, password) => {
     try {
@@ -154,7 +156,7 @@ const useAuthStore = create((set, get) => ({
 
       set({ user: data.user, session: data.session, loading: false })
       await get().fetchProfile(data.user.id)
-      get().subscribeToProfileChanges(data.user.id)   // ✅ realtime
+      get().subscribeToProfileChanges(data.user.id)
 
       try {
         await supabase.rpc('log_audit', {
@@ -162,7 +164,7 @@ const useAuthStore = create((set, get) => ({
           p_action: 'Login',
           p_entity_type: 'User',
           p_entity_name: email,
-          p_description: 'User logged in: ' + email
+          p_description: 'User logged in: ' + email,
         })
       } catch (auditError) {
         console.error('Audit log error (non-critical):', auditError.message)
@@ -179,7 +181,7 @@ const useAuthStore = create((set, get) => ({
           p_action: 'Login Failed',
           p_entity_type: 'User',
           p_entity_name: email,
-          p_description: 'Failed login attempt: ' + error.message
+          p_description: 'Failed login attempt: ' + error.message,
         })
       } catch (auditError) {
         console.error('Audit log error (non-critical):', auditError.message)
@@ -190,13 +192,12 @@ const useAuthStore = create((set, get) => ({
   },
 
   // ============================================================
-  // SIGN OUT (unchanged, plus channel cleanup)
+  // SIGN OUT
   // ============================================================
   signOut: async () => {
     try {
       const userEmail = get().user?.email
 
-      // ✅ Tear down the realtime channel before signing out
       const channel = get()._profileChannel
       if (channel) {
         try { supabase.removeChannel(channel) } catch {}
@@ -215,7 +216,7 @@ const useAuthStore = create((set, get) => ({
             p_action: 'Logout',
             p_entity_type: 'User',
             p_entity_name: userEmail,
-            p_description: 'User logged out: ' + userEmail
+            p_description: 'User logged out: ' + userEmail,
           })
         } catch (auditError) {
           console.error('Audit log error (non-critical):', auditError.message)
@@ -232,7 +233,7 @@ const useAuthStore = create((set, get) => ({
   },
 
   // ============================================================
-  // FORGOT PASSWORD (unchanged)
+  // FORGOT PASSWORD
   // ============================================================
   forgotPassword: async (email) => {
     try {
@@ -251,7 +252,7 @@ const useAuthStore = create((set, get) => ({
           p_action: 'Password Reset',
           p_entity_type: 'User',
           p_entity_name: email,
-          p_description: 'Password reset requested for: ' + email
+          p_description: 'Password reset requested for: ' + email,
         })
       } catch (auditError) {
         console.error('Audit log error (non-critical):', auditError.message)
@@ -266,7 +267,7 @@ const useAuthStore = create((set, get) => ({
   },
 
   // ============================================================
-  // RESET PASSWORD (unchanged)
+  // RESET PASSWORD
   // ============================================================
   resetPassword: async (newPassword) => {
     try {
@@ -283,7 +284,7 @@ const useAuthStore = create((set, get) => ({
           p_action: 'Password Changed',
           p_entity_type: 'User',
           p_entity_name: get().user?.email || 'Unknown',
-          p_description: 'Password changed successfully'
+          p_description: 'Password changed successfully',
         })
       } catch (auditError) {
         console.error('Audit log error (non-critical):', auditError.message)
@@ -298,7 +299,7 @@ const useAuthStore = create((set, get) => ({
   },
 
   // ============================================================
-  // UPDATE PROFILE (unchanged — used for self-edits)
+  // UPDATE PROFILE
   // ============================================================
   updateProfile: async (userId, updates) => {
     try {
@@ -318,7 +319,7 @@ const useAuthStore = create((set, get) => ({
           p_action: 'Profile Updated',
           p_entity_type: 'User',
           p_entity_name: data.email || data.full_name,
-          p_description: 'User profile updated'
+          p_description: 'User profile updated',
         })
       } catch (auditError) {
         console.error('Audit log error (non-critical):', auditError.message)
@@ -332,7 +333,7 @@ const useAuthStore = create((set, get) => ({
   },
 
   // ============================================================
-  // GET ALL USERS (unchanged)
+  // GET ALL USERS
   // ============================================================
   getAllUsers: async () => {
     try {
