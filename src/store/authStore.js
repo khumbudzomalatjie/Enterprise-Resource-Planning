@@ -17,7 +17,6 @@ const useAuthStore = create((set, get) => ({
       set({ loading: true, error: null })
 
       const { data: { session }, error: sessionError } = await supabase.auth.getSession()
-
       if (sessionError) {
         console.error('[authStore] Session error:', sessionError.message)
         set({ loading: false })
@@ -38,21 +37,37 @@ const useAuthStore = create((set, get) => ({
   },
 
   // ============================================================
-  // FETCH PROFILE — FIXED
-  //   * NO LONGER fabricates a fake profile with role='customer' on error
-  //   * Logs full error shape (code / message / details / hint)
-  //   * Uses maybeSingle() so "0 rows" is not mistaken for a thrown error
-  //   * Ensures session is loaded before querying
+  // FETCH PROFILE — uses SECURITY DEFINER RPC `get_my_profile`
+  // so RLS can't block it.
   // ============================================================
   fetchProfile: async (userId) => {
     try {
       console.log('[authStore] fetchProfile start for', userId)
 
-      // Make sure the session is attached before the query — otherwise
-      // RLS sees us as anonymous and every policy returns 403.
       const { data: { session } } = await supabase.auth.getSession()
       console.log('[authStore] session present:', !!session?.access_token, '| uid:', session?.user?.id)
 
+      // ── Primary path: SECURITY DEFINER RPC (bypasses RLS) ────────────
+      const { data: rpcData, error: rpcError } = await supabase.rpc('get_my_profile')
+
+      if (!rpcError && rpcData) {
+        console.log('[authStore] profile loaded via RPC:', {
+          id: rpcData.id,
+          email: rpcData.email,
+          full_name: rpcData.full_name,
+          role: rpcData.role,
+          is_active: rpcData.is_active,
+        })
+        set({ profile: rpcData, error: null })
+        return
+      }
+
+      if (rpcError) {
+        console.warn('[authStore] RPC get_my_profile failed:', rpcError.code, rpcError.message, rpcError.details, rpcError.hint)
+      }
+
+      // ── Fallback: direct SELECT (may fail under RLS) ────────────────
+      console.log('[authStore] falling back to direct profiles SELECT')
       const { data, error } = await supabase
         .from('profiles')
         .select('*')
@@ -60,7 +75,6 @@ const useAuthStore = create((set, get) => ({
         .maybeSingle()
 
       if (error) {
-        // FULL error log — not the collapsed {Object}
         console.error('[authStore] profiles SELECT failed:', {
           code: error.code,
           message: error.message,
@@ -75,7 +89,6 @@ const useAuthStore = create((set, get) => ({
       }
 
       if (!data) {
-        // Row simply doesn't exist for this auth user
         console.error('[authStore] profiles row MISSING for id:', userId)
         set({
           error: 'No profile row found for this user. Contact administrator.',
@@ -84,13 +97,12 @@ const useAuthStore = create((set, get) => ({
         return
       }
 
-      console.log('[authStore] profile loaded:', {
+      console.log('[authStore] profile loaded via SELECT:', {
         id: data.id,
         email: data.email,
         full_name: data.full_name,
         role: data.role,
         is_active: data.is_active,
-        deleted_at: data.deleted_at,
       })
       set({ profile: data, error: null })
     } catch (err) {
@@ -103,7 +115,7 @@ const useAuthStore = create((set, get) => ({
   },
 
   // ============================================================
-  // REALTIME: subscribe to changes on THIS user's profile row
+  // REALTIME
   // ============================================================
   subscribeToProfileChanges: (userId) => {
     const existing = get()._profileChannel
@@ -245,19 +257,6 @@ const useAuthStore = create((set, get) => ({
       if (error) throw error
 
       set({ loading: false })
-
-      try {
-        await supabase.rpc('log_audit', {
-          p_module: 'Authentication',
-          p_action: 'Password Reset',
-          p_entity_type: 'User',
-          p_entity_name: email,
-          p_description: 'Password reset requested for: ' + email,
-        })
-      } catch (auditError) {
-        console.error('Audit log error (non-critical):', auditError.message)
-      }
-
       return { success: true }
     } catch (error) {
       console.error('Forgot password error:', error)
@@ -277,19 +276,6 @@ const useAuthStore = create((set, get) => ({
       if (error) throw error
 
       set({ loading: false })
-
-      try {
-        await supabase.rpc('log_audit', {
-          p_module: 'Authentication',
-          p_action: 'Password Changed',
-          p_entity_type: 'User',
-          p_entity_name: get().user?.email || 'Unknown',
-          p_description: 'Password changed successfully',
-        })
-      } catch (auditError) {
-        console.error('Audit log error (non-critical):', auditError.message)
-      }
-
       return { success: true }
     } catch (error) {
       console.error('Reset password error:', error)
@@ -312,19 +298,6 @@ const useAuthStore = create((set, get) => ({
 
       if (error) throw error
       set({ profile: data })
-
-      try {
-        await supabase.rpc('log_audit', {
-          p_module: 'Authentication',
-          p_action: 'Profile Updated',
-          p_entity_type: 'User',
-          p_entity_name: data.email || data.full_name,
-          p_description: 'User profile updated',
-        })
-      } catch (auditError) {
-        console.error('Audit log error (non-critical):', auditError.message)
-      }
-
       return { success: true, data }
     } catch (error) {
       console.error('Update profile error:', error)
